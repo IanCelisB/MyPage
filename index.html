@@ -427,22 +427,23 @@
       );
     }
 
+    // Preload all GLB models once at module init
+    useGLTF.preload('/models/porsche.glb');
+    useGLTF.preload('/models/lambo.glb');
+    useGLTF.preload('/models/mercedes.glb');
+    useGLTF.preload('/models/delorean.glb');
+
     function CarModel({ carId, spinning = false, ...props }) {
       const ref = useRef();
       const car = CARS.find((c) => c.id === carId) || CARS[0];
-
-      // Preload all car GLBs
-      const porscheG = useGLTF('/models/porsche.glb');
-      const lamboG = useGLTF('/models/lambo.glb');
-      const mercedesG = useGLTF('/models/mercedes.glb');
-      const deloreanG = useGLTF('/models/delorean.glb');
-
       const glbMap = {
-        porsche: porscheG,
-        lambo: lamboG,
-        gwagon: mercedesG,
-        delorean: deloreanG,
+        porsche: '/models/porsche.glb',
+        lambo: '/models/lambo.glb',
+        gwagon: '/models/mercedes.glb',
+        delorean: '/models/delorean.glb',
       };
+      const url = glbMap[carId] || glbMap.porsche;
+      const { scene } = useGLTF(url);
 
       useFrame((_, dt) => {
         if (!ref.current) return;
@@ -455,52 +456,48 @@
 
       // Different scale/orientation per car to match silhouette
       const config = {
-        porsche:  { scale: [1.8, 1.8, 1.8], rot: [0, Math.PI, 0], y: 0 },
-        lambo:    { scale: [1.8, 1.8, 1.8], rot: [0, Math.PI, 0], y: 0 },
-        gwagon:   { scale: [1.6, 1.6, 1.6], rot: [0, Math.PI, 0], y: 0 },
-        delorean: { scale: [1.8, 1.8, 1.8], rot: [0, Math.PI, 0], y: 0 },
-      }[carId] || { scale: [1.8, 1.8, 1.8], rot: [0, Math.PI, 0], y: 0 };
+        porsche:  { scale: 1.8, rot: [0, Math.PI, 0], y: 0.0 },
+        lambo:    { scale: 1.8, rot: [0, Math.PI, 0], y: 0.0 },
+        gwagon:   { scale: 1.6, rot: [0, Math.PI, 0], y: 0.0 },
+        delorean: { scale: 1.8, rot: [0, Math.PI, 0], y: 0.0 },
+      }[carId] || { scale: 1.8, rot: [0, Math.PI, 0], y: 0.0 };
 
       return (
         <group ref={ref} {...props}>
-          <group scale={config.scale} rotation={config.rot} position={[0, config.y, 0]}>
-            {(() => {
-              const cloned = glbMap[carId].scene.clone(true);
-              cloned.traverse((node) => {
-                if (node.isMesh && node.material) {
-                  // Apply brand color if material doesn't have a strong color
-                  if (Array.isArray(node.material)) {
-                    node.material = node.material.map(m => m.clone());
-                  } else {
-                    node.material = node.material.clone();
-                  }
-                  const mats = Array.isArray(node.material) ? node.material : [node.material];
-                  mats.forEach(m => {
-                    if (m.color) {
-                      // Keep glass/wheel black, paint body with car color
-                      const isWheel = node.name && node.name.toLowerCase().includes('wheel');
-                      if (!isWheel && m.color.r > 0.7 && m.color.g > 0.7 && m.color.b > 0.7) {
-                        m.color.set(car.body);
-                      }
-                    }
-                    m.envMapIntensity = 0.5;
-                  });
-                }
-              });
-              return <primitive object={cloned} castShadow receiveShadow />;
-            })()}
-          </group>
+          <Suspense fallback={null}>
+            <group scale={config.scale} rotation={config.rot} position={[0, config.y, 0]}>
+              <CarMesh scene={scene} bodyColor={car.body} />
+            </group>
+          </Suspense>
           {/* Underglow for neon vibe */}
           <pointLight color={car.id === 'delorean' ? '#5fe8ff' : car.body} intensity={0.6} distance={3} position={[0, 0.1, 0]} />
         </group>
       );
     }
 
-    // Preload GLB models
-    useGLTF.preload('/models/porsche.glb');
-    useGLTF.preload('/models/lambo.glb');
-    useGLTF.preload('/models/mercedes.glb');
-    useGLTF.preload('/models/delorean.glb');
+    function CarMesh({ scene, bodyColor }) {
+      const cloned = useMemo(() => {
+        const c = scene.clone(true);
+        c.traverse((node) => {
+          if (node.isMesh) {
+            // Lighten the base color to be more visible in showroom
+            if (node.material) {
+              const mats = Array.isArray(node.material) ? node.material : [node.material];
+              mats.forEach(m => {
+                if (m.color && m.color.r > 0.6 && m.color.g > 0.6 && m.color.b > 0.6) {
+                  m.color.set(bodyColor);
+                }
+                // Brighten dark areas (wheels, glass)
+                m.metalness = Math.min(m.metalness || 0, 0.6);
+                m.roughness = Math.max(m.roughness || 0.5, 0.3);
+              });
+            }
+          }
+        });
+        return c;
+      }, [scene, bodyColor]);
+      return <primitive object={cloned} castShadow receiveShadow />;
+    }
 
     /* =====================================================================
        ZONES
@@ -549,23 +546,44 @@
     function NeonCity() {
       const buildings = useMemo(() => {
         const arr = [];
-        for (let i = 0; i < 14; i++) {
-          const angle = (i / 14) * Math.PI * 2;
-          const r = 35 + (i % 3) * 8;
+        // 6 project buildings in a semi-circle facing the player
+        const projectCount = PROJECTS.length;
+        for (let i = 0; i < projectCount; i++) {
+          const angle = (i / projectCount) * Math.PI - Math.PI / 2;
+          const r = 40;
+          const project = PROJECTS[i];
+          // Unique color per project for visual differentiation
+          const colors = ['#ff2cd4', '#5fe8ff', '#a78bfa', '#22d3ee', '#ffd23f', '#ff8a3d'];
           arr.push({
             x: Math.cos(angle) * r,
             z: -110 + Math.sin(angle) * r,
-            h: 8 + Math.random() * 14,
-            w: 6 + Math.random() * 4,
-            d: 6 + Math.random() * 4,
-            color: ['#ff2cd4', '#5fe8ff', '#a78bfa', '#22d3ee'][i % 4],
-            project: PROJECTS[i % PROJECTS.length],
+            h: 14 + (i % 3) * 4,  // 14, 18, 22
+            w: 9 + (i % 2) * 2,
+            d: 9 + (i % 2) * 2,
+            color: colors[i % colors.length],
+            project,
+            isProject: true,
+            windowsY: 5 + (i % 2) * 2,  // different number of floors
+          });
+        }
+        // Background buildings (decoration)
+        for (let i = 0; i < 20; i++) {
+          const angle = (i / 20) * Math.PI * 2;
+          const r = 70 + Math.random() * 30;
+          arr.push({
+            x: Math.cos(angle) * r,
+            z: -110 + Math.sin(angle) * r,
+            h: 10 + Math.random() * 18,
+            w: 5 + Math.random() * 4,
+            d: 5 + Math.random() * 4,
+            color: ['#1a1a2e', '#0f0f1a', '#252540'][i % 3],
+            project: null,
+            isProject: false,
           });
         }
         return arr;
       }, []);
 
-      const setInteraction = useStore((s) => s.setInteraction);
       const setProject = useStore((s) => s.setProject);
       const carPos = useStore((s) => s.carPosition);
 
@@ -576,48 +594,102 @@
             const dx = carPos[0] - b.x;
             const dz = carPos[2] - (b.z);
             const dist = Math.sqrt(dx * dx + dz * dz);
+            if (!b.isProject) {
+              // Background building
+              return (
+                <group key={`bg-${i}`} position={[b.x, 0, b.z]}>
+                  <mesh position={[0, b.h / 2, 0]} castShadow>
+                    <boxGeometry args={[b.w, b.h, b.d]} />
+                    <meshStandardMaterial color={b.color} roughness={0.7} metalness={0.4} />
+                  </mesh>
+                  {/* Small windows pattern */}
+                  {Array.from({ length: Math.floor(b.h / 3) }).map((_, f) =>
+                    [-1, 1].map((side) => (
+                      <mesh key={`win-${f}-${side}`} position={[b.w / 2 * side, 1 + f * 3, b.d / 2 + 0.01]}>
+                        <planeGeometry args={[0.4, 0.6]} />
+                        <meshStandardMaterial color={Math.random() > 0.5 ? '#5fe8ff' : '#ff2cd4'} emissive={Math.random() > 0.5 ? '#5fe8ff' : '#ff2cd4'} emissiveIntensity={0.8} />
+                      </mesh>
+                    ))
+                  )}
+                </group>
+              );
+            }
+            // Project building - visually distinct
             return (
-              <group key={i} position={[b.x, 0, b.z]}>
+              <group key={`p-${i}`} position={[b.x, 0, b.z]}>
+                {/* Base platform with neon edge */}
+                <mesh position={[0, 0.15, 0]} receiveShadow>
+                  <cylinderGeometry args={[b.w * 0.7, b.w * 0.7, 0.3, 8]} />
+                  <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={0.5} />
+                </mesh>
+                {/* Main body - colored, not black */}
                 <mesh position={[0, b.h / 2, 0]} castShadow>
                   <boxGeometry args={[b.w, b.h, b.d]} />
-                  <meshStandardMaterial color="#0a0c14" roughness={0.6} metalness={0.3} />
+                  <meshStandardMaterial color="#1a1a2e" roughness={0.5} metalness={0.5} />
                 </mesh>
-                {/* Neon sign / billboard */}
-                <mesh position={[0, b.h * 0.7, b.d / 2 + 0.05]}>
-                  <planeGeometry args={[b.w * 0.8, b.h * 0.18]} />
-                  <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={1.4} />
+                {/* Project number badge on top */}
+                <mesh position={[0, b.h + 0.5, 0]} castShadow>
+                  <cylinderGeometry args={[1.5, 1.8, 1, 8]} />
+                  <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={1.2} />
                 </mesh>
-                {/* Project name */}
+                <Text position={[0, b.h + 0.5, 0]} fontSize={0.8} color="#05060a" anchorX="center" anchorY="middle" fontWeight="bold">
+                  P{String(i + 1).padStart(2, '0')}
+                </Text>
+                {/* Big neon sign on front */}
+                <mesh position={[0, b.h * 0.75, b.d / 2 + 0.1]}>
+                  <planeGeometry args={[b.w * 0.85, b.h * 0.2]} />
+                  <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={2.5} />
+                </mesh>
+                {/* Project name on sign */}
                 <Text
-                  position={[0, b.h * 0.78, b.d / 2 + 0.06]}
-                  fontSize={Math.min(b.w * 0.18, 1.2)}
+                  position={[0, b.h * 0.78, b.d / 2 + 0.12]}
+                  fontSize={Math.min(b.w * 0.13, 1.0)}
                   color="#05060a"
                   anchorX="center"
                   anchorY="middle"
-                  outlineWidth={0.005}
-                  outlineColor="#fff"
+                  fontWeight="bold"
                 >
                   {b.project.name.toUpperCase()}
                 </Text>
+                {/* Tech stack label below name */}
+                <mesh position={[0, b.h * 0.62, b.d / 2 + 0.05]}>
+                  <planeGeometry args={[b.w * 0.7, 1.0]} />
+                  <meshStandardMaterial color="#05060a" emissive={b.color} emissiveIntensity={0.3} transparent opacity={0.85} />
+                </mesh>
                 <Text
-                  position={[0, b.h * 0.63, b.d / 2 + 0.06]}
-                  fontSize={Math.min(b.w * 0.06, 0.4)}
-                  color="#05060a"
+                  position={[0, b.h * 0.62, b.d / 2 + 0.07]}
+                  fontSize={0.32}
+                  color={b.color}
                   anchorX="center"
                   anchorY="middle"
                 >
                   {b.project.tech}
                 </Text>
-                {/* Vertical neon strips */}
+                {/* Windows pattern - lit */}
+                {Array.from({ length: b.windowsY }).map((_, f) =>
+                  [-1, 0, 1].map((side) =>
+                    Math.random() > 0.3 && (
+                      <mesh key={`win-${f}-${side}`} position={[side * (b.w * 0.3), 1.5 + f * (b.h / (b.windowsY + 1)), b.d / 2 + 0.05]}>
+                        <planeGeometry args={[0.5, 0.7]} />
+                        <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={1.2} />
+                      </mesh>
+                    )
+                  )
+                )}
+                {/* Vertical neon edges */}
                 {[-1, 1].map((side) => (
-                  <mesh key={side} position={[b.w / 2 * side, b.h * 0.45, b.d / 2 + 0.02]}>
-                    <planeGeometry args={[0.05, b.h * 0.7]} />
-                    <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={2} />
+                  <mesh key={`edge-${side}`} position={[b.w / 2 * side, b.h * 0.5, b.d / 2 + 0.05]}>
+                    <planeGeometry args={[0.08, b.h * 0.85]} />
+                    <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={3} />
                   </mesh>
                 ))}
-                {dist < 10 && (
-                  <Html position={[0, b.h + 1, 0]} center distanceFactor={20} style={{ pointerEvents: 'none' }}>
-                    <div className="px-3 py-1 rounded mono text-[10px] bg-black/80 border border-white/10 text-white/70 whitespace-nowrap">
+                {/* PointLight for each project building */}
+                <pointLight position={[0, b.h * 0.5, 0]} color={b.color} intensity={1.5} distance={20} />
+                {/* Interaction prompt */}
+                {dist < 12 && (
+                  <Html position={[0, b.h + 2.5, 0]} center distanceFactor={15} style={{ pointerEvents: 'none' }}>
+                    <div className="px-3 py-1.5 rounded mono text-[10px] bg-black/90 border-2 whitespace-nowrap"
+                      style={{ borderColor: b.color, color: b.color }}>
                       [E] READ · {b.project.name}
                     </div>
                   </Html>
@@ -1951,7 +2023,7 @@
           </Canvas>
 
           {/* HUD overlay */}
-          <div className={`hud ${screen === 'selector' ? 'hidden' : ''}`}>
+          <div className="hud">
             <ZoneTitle />
             <Speedometer />
             <Minimap />
