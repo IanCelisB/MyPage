@@ -221,7 +221,7 @@
     import * as THREE from 'three';
     import { Canvas, useFrame, useThree } from '@react-three/fiber';
     import {
-      Environment, Stars, Text, Html, Sparkles
+      Environment, Stars, Text, Html, Sparkles, useGLTF
     } from '@react-three/drei';
     import { create } from 'zustand';
     import { motion, AnimatePresence } from 'framer-motion';
@@ -430,7 +430,19 @@
     function CarModel({ carId, spinning = false, ...props }) {
       const ref = useRef();
       const car = CARS.find((c) => c.id === carId) || CARS[0];
-      const s = car.silhouette;
+
+      // Preload all car GLBs
+      const porscheG = useGLTF('/models/porsche.glb');
+      const lamboG = useGLTF('/models/lambo.glb');
+      const mercedesG = useGLTF('/models/mercedes.glb');
+      const deloreanG = useGLTF('/models/delorean.glb');
+
+      const glbMap = {
+        porsche: porscheG,
+        lambo: lamboG,
+        gwagon: mercedesG,
+        delorean: deloreanG,
+      };
 
       useFrame((_, dt) => {
         if (!ref.current) return;
@@ -441,114 +453,54 @@
         ref.current.rotation.z += (targetRoll - ref.current.rotation.z) * Math.min(1, dt * 5);
       });
 
+      // Different scale/orientation per car to match silhouette
+      const config = {
+        porsche:  { scale: [1.8, 1.8, 1.8], rot: [0, Math.PI, 0], y: 0 },
+        lambo:    { scale: [1.8, 1.8, 1.8], rot: [0, Math.PI, 0], y: 0 },
+        gwagon:   { scale: [1.6, 1.6, 1.6], rot: [0, Math.PI, 0], y: 0 },
+        delorean: { scale: [1.8, 1.8, 1.8], rot: [0, Math.PI, 0], y: 0 },
+      }[carId] || { scale: [1.8, 1.8, 1.8], rot: [0, Math.PI, 0], y: 0 };
+
       return (
         <group ref={ref} {...props}>
-          {/* Body — main shape built from primitives */}
-          {/* Lower chassis */}
-          <mesh position={[0, s.height * 0.35, 0]} castShadow>
-            <boxGeometry args={[s.width, s.height * 0.55, s.length]} />
-            <meshStandardMaterial color={car.body} roughness={0.4} metalness={car.id === 'delorean' ? 0.7 : 0.5} />
-          </mesh>
-
-          {/* Hood — front slab */}
-          <mesh position={[0, s.height * 0.78, s.length * 0.32]} castShadow>
-            <boxGeometry args={[s.width * 0.95, s.hood * 0.35, s.length * 0.35]} />
-            <meshStandardMaterial color={car.body} roughness={0.35} metalness={0.55} />
-          </mesh>
-
-          {/* Cabin / roof */}
-          <mesh position={[0, s.height * 0.78 + s.cabin * 0.5, 0]} castShadow>
-            <boxGeometry args={[s.width * 0.86, s.cabin, s.length * 0.45]} />
-            <meshStandardMaterial color={car.glass} roughness={0.2} metalness={0.6} envMapIntensity={1.2} />
-          </mesh>
-
-          {/* Roof rails for G-Wagon */}
-          {car.id === 'gwagon' && (
-            <>
-              <mesh position={[0, s.height * 0.78 + s.cabin + 0.04, 0]} castShadow>
-                <boxGeometry args={[s.width * 0.7, 0.04, s.length * 0.4]} />
-                <meshStandardMaterial color="#222" />
-              </mesh>
-              <mesh position={[0, s.height * 0.78 + s.cabin + 0.1, s.length * 0.22]} castShadow>
-                <boxGeometry args={[s.width * 0.85, 0.08, 0.05]} />
-                <meshStandardMaterial color="#222" />
-              </mesh>
-              <mesh position={[0, s.height * 0.78 + s.cabin + 0.1, -s.length * 0.22]} castShadow>
-                <boxGeometry args={[s.width * 0.85, 0.08, 0.05]} />
-                <meshStandardMaterial color="#222" />
-              </mesh>
-            </>
-          )}
-
-          {/* Rear spoiler for Lambo */}
-          {car.id === 'lambo' && (
-            <mesh position={[0, s.height * 0.95, -s.length * 0.45]} castShadow>
-              <boxGeometry args={[s.width * 0.85, 0.04, 0.18]} />
-              <meshStandardMaterial color={car.body} roughness={0.3} metalness={0.6} />
-            </mesh>
-          )}
-
-          {/* DeLorean details — stainless lines + flux capacitor */}
-          {car.id === 'delorean' && (
-            <>
-              {/* Horizontal brushed-steel stripes */}
-              <mesh position={[0, s.height * 0.5, s.length * 0.4]}>
-                <boxGeometry args={[s.width * 1.01, 0.02, 0.03]} />
-                <meshStandardMaterial color="#e8e8ee" metalness={0.95} roughness={0.25} />
-              </mesh>
-              <mesh position={[0, s.height * 0.5, -s.length * 0.4]}>
-                <boxGeometry args={[s.width * 1.01, 0.02, 0.03]} />
-                <meshStandardMaterial color="#e8e8ee" metalness={0.95} roughness={0.25} />
-              </mesh>
-              {/* Flux capacitor — 3 glowing tubes at rear */}
-              {[-0.18, 0, 0.18].map((dx, i) => (
-                <group key={i} position={[dx, s.height * 0.55, -s.length * 0.46]}>
-                  <mesh>
-                    <cylinderGeometry args={[0.04, 0.04, 0.05, 8]} />
-                    <meshStandardMaterial color="#5fe8ff" emissive="#5fe8ff" emissiveIntensity={2.5} />
-                  </mesh>
-                  <pointLight color="#5fe8ff" intensity={0.6} distance={2} />
-                </group>
-              ))}
-            </>
-          )}
-
-          {/* Headlights */}
-          {[-1, 1].map((side) => (
-            <group key={side} position={[s.width * 0.32 * side, s.height * 0.55, s.length * 0.48]}>
-              <mesh>
-                <boxGeometry args={[0.3, 0.12, 0.05]} />
-                <meshStandardMaterial color={car.headlight} emissive={car.headlight} emissiveIntensity={1.2} />
-              </mesh>
-              <pointLight color={car.headlight} intensity={0.4} distance={3} position={[0, 0, 0.3]} />
-            </group>
-          ))}
-
-          {/* Tail lights */}
-          {[-1, 1].map((side) => (
-            <mesh key={side} position={[s.width * 0.35 * side, s.height * 0.55, -s.length * 0.48]}>
-              <boxGeometry args={[0.32, 0.1, 0.04]} />
-              <meshStandardMaterial color="#ff2c2c" emissive="#ff2c2c" emissiveIntensity={1.4} />
-            </mesh>
-          ))}
-
-          {/* Grille */}
-          <mesh position={[0, s.height * 0.32, s.length * 0.502]}>
-            <boxGeometry args={[s.width * 0.7, s.height * 0.22, 0.02]} />
-            <meshStandardMaterial color="#0a0a0a" roughness={0.7} />
-          </mesh>
-
-          {/* Wheels */}
-          <Wheel position={[ s.width * 0.5, s.wheel,  s.wheelbase * 0.5]} radius={car.wheel} accent={car.trim} />
-          <Wheel position={[-s.width * 0.5, s.wheel,  s.wheelbase * 0.5]} radius={car.wheel} accent={car.trim} />
-          <Wheel position={[ s.width * 0.5, s.wheel, -s.wheelbase * 0.5]} radius={car.wheel} accent={car.trim} />
-          <Wheel position={[-s.width * 0.5, s.wheel, -s.wheelbase * 0.5]} radius={car.wheel} accent={car.trim} />
-
+          <group scale={config.scale} rotation={config.rot} position={[0, config.y, 0]}>
+            {(() => {
+              const cloned = glbMap[carId].scene.clone(true);
+              cloned.traverse((node) => {
+                if (node.isMesh && node.material) {
+                  // Apply brand color if material doesn't have a strong color
+                  if (Array.isArray(node.material)) {
+                    node.material = node.material.map(m => m.clone());
+                  } else {
+                    node.material = node.material.clone();
+                  }
+                  const mats = Array.isArray(node.material) ? node.material : [node.material];
+                  mats.forEach(m => {
+                    if (m.color) {
+                      // Keep glass/wheel black, paint body with car color
+                      const isWheel = node.name && node.name.toLowerCase().includes('wheel');
+                      if (!isWheel && m.color.r > 0.7 && m.color.g > 0.7 && m.color.b > 0.7) {
+                        m.color.set(car.body);
+                      }
+                    }
+                    m.envMapIntensity = 0.5;
+                  });
+                }
+              });
+              return <primitive object={cloned} castShadow receiveShadow />;
+            })()}
+          </group>
           {/* Underglow for neon vibe */}
           <pointLight color={car.id === 'delorean' ? '#5fe8ff' : car.body} intensity={0.6} distance={3} position={[0, 0.1, 0]} />
         </group>
       );
     }
+
+    // Preload GLB models
+    useGLTF.preload('/models/porsche.glb');
+    useGLTF.preload('/models/lambo.glb');
+    useGLTF.preload('/models/mercedes.glb');
+    useGLTF.preload('/models/delorean.glb');
 
     /* =====================================================================
        ZONES
@@ -1557,6 +1509,114 @@
       );
     }
 
+    function ContactForm() {
+      const zone = useStore((s) => s.currentZone);
+      const [name, setName] = useState('');
+      const [email, setEmail] = useState('');
+      const [message, setMessage] = useState('');
+      const [sent, setSent] = useState(false);
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        setSent(true);
+        setTimeout(() => {
+          setSent(false);
+          setName('');
+          setEmail('');
+          setMessage('');
+        }, 3500);
+      };
+
+      if (zone !== 'void') return null;
+
+      return (
+        <AnimatePresence>
+          <motion.div
+            initial={{ opacity: 0, y: 20, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10 }}
+            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-md"
+          >
+            <div className="hud-panel rounded-2xl p-6 md:p-7 relative overflow-hidden">
+              <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#5fe8ff] to-transparent" />
+              <div className="absolute -top-20 -right-20 w-40 h-40 rounded-full bg-[#5fe8ff] opacity-10 blur-3xl" />
+              <div className="absolute -bottom-20 -left-20 w-40 h-40 rounded-full bg-[#a78bfa] opacity-10 blur-3xl" />
+
+              {!sent ? (
+                <>
+                  <div className="mono text-[10px] tracking-[0.3em] text-[#5fe8ff] mb-2">// CHANNEL_OPEN</div>
+                  <h2 className="display text-2xl md:text-3xl font-medium mb-1">Beam me a message</h2>
+                  <p className="text-sm text-white/50 mb-5">Send a signal — I'll respond within 24h.</p>
+
+                  <form onSubmit={handleSubmit} className="space-y-3">
+                    <div>
+                      <label className="mono text-[10px] text-white/40 tracking-widest block mb-1.5">NAME</label>
+                      <input
+                        type="text"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        required
+                        placeholder="Your name"
+                        className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#5fe8ff] transition"
+                      />
+                    </div>
+                    <div>
+                      <label className="mono text-[10px] text-white/40 tracking-widest block mb-1.5">EMAIL</label>
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        required
+                        placeholder="you@domain.com"
+                        className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#5fe8ff] transition"
+                      />
+                    </div>
+                    <div>
+                      <label className="mono text-[10px] text-white/40 tracking-widest block mb-1.5">MESSAGE</label>
+                      <textarea
+                        value={message}
+                        onChange={(e) => setMessage(e.target.value)}
+                        required
+                        rows={4}
+                        placeholder="Tell me about your project, opportunity, or just say hi..."
+                        className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#5fe8ff] transition resize-none"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="w-full mt-4 px-5 py-3 rounded-lg border border-[#5fe8ff]/40 bg-gradient-to-r from-[#5fe8ff]/15 to-[#a78bfa]/15 hover:from-[#5fe8ff]/25 hover:to-[#a78bfa]/25 transition group"
+                    >
+                      <span className="mono text-xs tracking-widest text-[#5fe8ff] group-hover:text-white transition">TRANSMIT_MESSAGE →</span>
+                    </button>
+                  </form>
+
+                  <div className="mt-5 pt-5 border-t border-white/5 flex justify-between items-center text-[10px] mono text-white/30">
+                    <span>{CONTACT.email}</span>
+                    <span>{CONTACT.location}</span>
+                  </div>
+                </>
+              ) : (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  className="text-center py-12"
+                >
+                  <div className="w-16 h-16 mx-auto mb-4 rounded-full border-2 border-[#5fe8ff] flex items-center justify-center">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#5fe8ff" strokeWidth="2.5">
+                      <path d="M5 13l4 4L19 7" />
+                    </svg>
+                  </div>
+                  <h3 className="display text-xl font-medium mb-2 text-[#5fe8ff]">Message transmitted</h3>
+                  <p className="text-sm text-white/60">I'll get back to you soon.</p>
+                </motion.div>
+              )}
+            </div>
+          </motion.div>
+        </AnimatePresence>
+      );
+    }
+
     function ControlsHint() {
       const [show, setShow] = useState(true);
       useEffect(() => {
@@ -1898,6 +1958,7 @@
             <Compass />
             <SkipButton />
             <ProjectModal />
+            <ContactForm />
             <ControlsHint />
           </div>
 
