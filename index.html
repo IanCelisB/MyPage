@@ -624,14 +624,16 @@
               );
             }
             // Project building - visually distinct
+            // Calculate rotation so front face (sign) points toward road center (0, 0)
+            const angleToCenter = Math.atan2(0 - b.x, 0 - b.z);
             return (
-              <group key={`p-${i}`} position={[b.x, 0, b.z]}>
+              <group key={`p-${i}`} position={[b.x, 0, b.z]} rotation={[0, angleToCenter, 0]}>
                 {/* Base platform with neon edge */}
                 <mesh position={[0, 0.15, 0]} receiveShadow>
                   <cylinderGeometry args={[b.w * 0.7, b.w * 0.7, 0.3, 8]} />
                   <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={0.5} />
                 </mesh>
-                {/* Main body - colored, not black */}
+                {/* Main body */}
                 <mesh position={[0, b.h / 2, 0]} castShadow>
                   <boxGeometry args={[b.w, b.h, b.d]} />
                   <meshStandardMaterial color="#1a1a2e" roughness={0.5} metalness={0.5} />
@@ -644,36 +646,74 @@
                 <Text position={[0, b.h + 0.5, 0]} fontSize={0.8} color="#05060a" anchorX="center" anchorY="middle" fontWeight="bold">
                   P{String(i + 1).padStart(2, '0')}
                 </Text>
-                {/* Big neon sign on front */}
-                <mesh position={[0, b.h * 0.75, b.d / 2 + 0.1]}>
-                  <planeGeometry args={[b.w * 0.85, b.h * 0.2]} />
-                  <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={2.5} />
-                </mesh>
-                {/* Project name on sign */}
-                <Text
-                  position={[0, b.h * 0.78, b.d / 2 + 0.12]}
-                  fontSize={Math.min(b.w * 0.13, 1.0)}
-                  color="#05060a"
-                  anchorX="center"
-                  anchorY="middle"
-                  fontWeight="bold"
-                >
-                  {b.project.name.toUpperCase()}
-                </Text>
-                {/* Tech stack label below name */}
-                <mesh position={[0, b.h * 0.62, b.d / 2 + 0.05]}>
-                  <planeGeometry args={[b.w * 0.7, 1.0]} />
-                  <meshStandardMaterial color="#05060a" emissive={b.color} emissiveIntensity={0.3} transparent opacity={0.85} />
-                </mesh>
-                <Text
-                  position={[0, b.h * 0.62, b.d / 2 + 0.07]}
-                  fontSize={0.32}
-                  color={b.color}
-                  anchorX="center"
-                  anchorY="middle"
-                >
-                  {b.project.tech}
-                </Text>
+
+                {/* === BILLBOARD SIGN — facing road === */}
+                <group position={[0, b.h * 0.72, b.d / 2 + 0.15]}>
+                  {/* Billboard frame — metal border */}
+                  <mesh position={[0, 0, -0.05]}>
+                    <planeGeometry args={[b.w * 0.9 + 0.3, b.h * 0.25 + 0.3]} />
+                    <meshStandardMaterial color="#2a2a3a" metalness={0.8} roughness={0.3} />
+                  </mesh>
+                  {/* Billboard background — dark panel */}
+                  <mesh position={[0, 0, -0.02]}>
+                    <planeGeometry args={[b.w * 0.9, b.h * 0.25]} />
+                    <meshStandardMaterial color="#0c0e18" roughness={0.4} metalness={0.3} />
+                  </mesh>
+                  {/* Neon border glow — top */}
+                  <mesh position={[0, b.h * 0.125 + 0.04, 0.01]}>
+                    <planeGeometry args={[b.w * 0.9, 0.06]} />
+                    <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={3} />
+                  </mesh>
+                  {/* Neon border glow — bottom */}
+                  <mesh position={[0, -(b.h * 0.125 + 0.04), 0.01]}>
+                    <planeGeometry args={[b.w * 0.9, 0.06]} />
+                    <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={3} />
+                  </mesh>
+                  {/* Neon border glow — left */}
+                  <mesh position={[-(b.w * 0.45 + 0.04), 0, 0.01]}>
+                    <planeGeometry args={[0.06, b.h * 0.25 + 0.3]} />
+                    <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={3} />
+                  </mesh>
+                  {/* Neon border glow — right */}
+                  <mesh position={[b.w * 0.45 + 0.04, 0, 0.01]}>
+                    <planeGeometry args={[0.06, b.h * 0.25 + 0.3]} />
+                    <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={3} />
+                  </mesh>
+                  {/* Accent stripe — left side */}
+                  <mesh position={[-(b.w * 0.45 - 0.3), 0, 0.02]}>
+                    <planeGeometry args={[0.15, b.h * 0.2]} />
+                    <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={1.5} transparent opacity={0.6} />
+                  </mesh>
+                  {/* Project name — main title */}
+                  <Text
+                    position={[0.1, b.h * 0.03, 0.03]}
+                    fontSize={Math.min(b.w * 0.1, 0.9)}
+                    color="#ffffff"
+                    anchorX="center"
+                    anchorY="middle"
+                    fontWeight="bold"
+                  >
+                    {b.project.name.toUpperCase()}
+                  </Text>
+                  {/* Tech stack — subtitle */}
+                  <Text
+                    position={[0.1, -(b.h * 0.05), 0.03]}
+                    fontSize={Math.min(b.w * 0.055, 0.38)}
+                    color={b.color}
+                    anchorX="center"
+                    anchorY="middle"
+                  >
+                    {b.project.tech}
+                  </Text>
+                  {/* Divider line between title and tech */}
+                  <mesh position={[0, -(b.h * 0.01), 0.025]}>
+                    <planeGeometry args={[b.w * 0.6, 0.03]} />
+                    <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={2} transparent opacity={0.5} />
+                  </mesh>
+                  {/* Billboard light — illuminate the sign */}
+                  <spotLight position={[0, b.h * 0.2, 1.5]} target-position={[0, 0, 0]} angle={0.6} penumbra={0.5} intensity={2} color={b.color} distance={8} />
+                </group>
+
                 {/* Windows pattern - lit */}
                 {Array.from({ length: b.windowsY }).map((_, f) =>
                   [-1, 0, 1].map((side) =>
