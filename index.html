@@ -488,20 +488,44 @@
       const cloned = useMemo(() => {
         const c = scene.clone(true);
         c.traverse((node) => {
-          if (node.isMesh) {
-            // Lighten the base color to be more visible in showroom
-            if (node.material) {
-              const mats = Array.isArray(node.material) ? node.material : [node.material];
-              mats.forEach(m => {
-                if (m.color && m.color.r > 0.6 && m.color.g > 0.6 && m.color.b > 0.6) {
-                  m.color.set(bodyColor);
-                }
-                // Brighten dark areas (wheels, glass)
-                m.metalness = Math.min(m.metalness || 0, 0.6);
-                m.roughness = Math.max(m.roughness || 0.5, 0.3);
-              });
+          if (!node.isMesh) return;
+          const name = (node.name || '').toLowerCase();
+          const mats = Array.isArray(node.material) ? node.material : [node.material];
+
+          mats.forEach(m => {
+            const isWheel = name.includes('wheel') || name.includes('tyre') || name.includes('tire');
+            const isGlass = name.includes('glass') || name.includes('window') || name.includes('windshield') || m.transparent || name.includes('headlamp');
+            const isBody = !isWheel && !isGlass;
+
+            if (isWheel) {
+              // Wheels: dark rubber + metallic rim
+              m.color.set('#1a1a1a');
+              m.metalness = 0.3;
+              m.roughness = 0.7;
+              m.emissive.set('#000000');
+              m.emissiveIntensity = 0;
+            } else if (isGlass) {
+              // Glass: tinted, reflective
+              m.color.set('#1a2030');
+              m.metalness = 0.9;
+              m.roughness = 0.1;
+              m.transparent = true;
+              m.opacity = 0.5;
+              m.emissive.set(bodyColor);
+              m.emissiveIntensity = 0.05;
+            } else if (isBody) {
+              // Body panels: use car brand color
+              const brightness = m.color ? (m.color.r + m.color.g + m.color.b) / 3 : 0.5;
+              // Keep very dark parts as trim (bumpers, etc.)
+              if (brightness > 0.15) {
+                m.color.set(bodyColor);
+              }
+              m.metalness = 0.7;
+              m.roughness = 0.25;
+              m.emissive.set(bodyColor);
+              m.emissiveIntensity = 0.08;
             }
-          }
+          });
         });
         return c;
       }, [scene, bodyColor]);
@@ -818,37 +842,76 @@
               </mesh>
             );
           })}
-          {/* Inner monument — pedestal with bio */}
-          <group position={[0, 0, 0]}>
-            <mesh position={[0, 1.5, 0]} castShadow receiveShadow>
-              <cylinderGeometry args={[3, 3.5, 3, 8]} />
-              <meshStandardMaterial color="#1a1820" roughness={0.6} metalness={0.4} />
+
+          {/* === BILLBOARD — faces the road (player approaches from -Z) === */}
+          <group position={[0, 0, -8]} rotation={[0, 0, 0]}>
+            {/* Billboard support pole */}
+            <mesh position={[0, 5, 0]} castShadow>
+              <cylinderGeometry args={[0.15, 0.2, 10, 6]} />
+              <meshStandardMaterial color="#2a2a3a" metalness={0.8} roughness={0.3} />
             </mesh>
-            <mesh position={[0, 3.2, 0]}>
-              <cylinderGeometry args={[3.2, 3.2, 0.1, 8]} />
-              <meshStandardMaterial color="#ff8a3d" emissive="#ff8a3d" emissiveIntensity={0.6} />
+            {/* Billboard frame — metal border */}
+            <mesh position={[0, 11, 0]}>
+              <boxGeometry args={[10, 5, 0.2]} />
+              <meshStandardMaterial color="#2a2a3a" metalness={0.8} roughness={0.3} />
             </mesh>
-            <Text position={[0, 6.5, 0]} fontSize={1.6} color="#fff5e0" anchorX="center" anchorY="middle">
+            {/* Billboard background — dark panel */}
+            <mesh position={[0, 11, 0.12]}>
+              <planeGeometry args={[9.6, 4.6]} />
+              <meshStandardMaterial color="#0c0e18" roughness={0.4} metalness={0.3} />
+            </mesh>
+            {/* Neon border — top */}
+            <mesh position={[0, 13.35, 0.15]}>
+              <planeGeometry args={[9.6, 0.08]} />
+              <meshStandardMaterial color="#ff8a3d" emissive="#ff8a3d" emissiveIntensity={3} />
+            </mesh>
+            {/* Neon border — bottom */}
+            <mesh position={[0, 8.65, 0.15]}>
+              <planeGeometry args={[9.6, 0.08]} />
+              <meshStandardMaterial color="#ff8a3d" emissive="#ff8a3d" emissiveIntensity={3} />
+            </mesh>
+            {/* Neon border — left */}
+            <mesh position={[-4.84, 11, 0.15]}>
+              <planeGeometry args={[0.08, 4.76]} />
+              <meshStandardMaterial color="#ff8a3d" emissive="#ff8a3d" emissiveIntensity={3} />
+            </mesh>
+            {/* Neon border — right */}
+            <mesh position={[4.84, 11, 0.15]}>
+              <planeGeometry args={[0.08, 4.76]} />
+              <meshStandardMaterial color="#ff8a3d" emissive="#ff8a3d" emissiveIntensity={3} />
+            </mesh>
+
+            {/* Name — big title */}
+            <Text position={[0, 12.2, 0.2]} fontSize={1.2} color="#ffffff" anchorX="center" anchorY="middle" fontWeight="bold">
               {ABOUT.name.toUpperCase()}
             </Text>
-            <Text position={[0, 5.0, 0]} fontSize={0.5} color="#ff8a3d" anchorX="center" anchorY="middle">
+            {/* Title subtitle */}
+            <Text position={[0, 11.2, 0.2]} fontSize={0.42} color="#ff8a3d" anchorX="center" anchorY="middle">
               {ABOUT.title.toUpperCase()}
             </Text>
-            {ABOUT.traits.map((t, i) => (
-              <Text key={i} position={[0, 4.0 - i * 0.55, 0]} fontSize={0.32} color="#ffd28a" anchorX="center" anchorY="middle">
-                · {t}
-              </Text>
-            ))}
-            {/* Back panel of facts */}
-            <mesh position={[0, 1.8, 4]}>
-              <planeGeometry args={[6, 3]} />
-              <meshStandardMaterial color="#0a0c14" transparent opacity={0.85} side={THREE.DoubleSide} />
+            {/* Divider line */}
+            <mesh position={[0, 10.7, 0.18]}>
+              <planeGeometry args={[6, 0.04]} />
+              <meshStandardMaterial color="#ff8a3d" emissive="#ff8a3d" emissiveIntensity={2} transparent opacity={0.6} />
             </mesh>
-            {ABOUT.facts.map((f, i) => (
-              <Text key={i} position={[0, 2.6 - i * 0.5, 4.01]} fontSize={0.22} color="#fff5e0" anchorX="center" anchorY="middle" maxWidth={5}>
+            {/* Traits */}
+            <Text position={[0, 10.2, 0.2]} fontSize={0.3} color="#ffd28a" anchorX="center" anchorY="middle">
+              {ABOUT.traits.join('  ·  ')}
+            </Text>
+
+            {/* Facts panel — below the main billboard */}
+            <mesh position={[0, 9.3, 0.12]}>
+              <planeGeometry args={[9.6, 1.6]} />
+              <meshStandardMaterial color="#0c0e18" roughness={0.4} metalness={0.3} transparent opacity={0.9} />
+            </mesh>
+            {ABOUT.facts.slice(0, 2).map((f, i) => (
+              <Text key={i} position={[0, 9.7 - i * 0.55, 0.2]} fontSize={0.22} color="#ffd28a" anchorX="center" anchorY="middle" maxWidth={8.5}>
                 {f}
               </Text>
             ))}
+
+            {/* SpotLight illuminating the billboard */}
+            <spotLight position={[0, 8, -4]} target-position={[0, 11, 0]} angle={0.5} penumbra={0.5} intensity={3} color="#ff8a3d" distance={20} />
           </group>
 
           {/* Floating embers */}
@@ -1340,11 +1403,11 @@
           {ZONES.map((z) => (
             <group key={z.id} position={[z.x, 0.05, z.z]}>
               <mesh rotation={[-Math.PI / 2, 0, 0]}>
-                <ringGeometry args={[14, 15.5, 64]} />
-                <meshStandardMaterial color={z.color} emissive={z.color} emissiveIntensity={0.5} />
+                <ringGeometry args={[8, 9, 64]} />
+                <meshStandardMaterial color={z.color} emissive={z.color} emissiveIntensity={0.4} transparent opacity={0.6} />
               </mesh>
               <mesh position={[0, 0.3, 0]}>
-                <cylinderGeometry args={[0.4, 0.4, 0.6, 8]} />
+                <cylinderGeometry args={[0.3, 0.3, 0.5, 8]} />
                 <meshStandardMaterial color={z.color} emissive={z.color} emissiveIntensity={1.5} />
               </mesh>
             </group>
