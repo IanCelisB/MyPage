@@ -1,13 +1,1921 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>mypage-temp</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#05060a" />
+  <meta name="description" content="Interactive 3D portfolio by Ian Robinson Celis Berríos — Analista Programador Computacional. Pick a car, cruise through the zones, explore projects and experience." />
+
+  <title>Ian Robinson Celis Berríos — Drive Through the Portfolio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
+            body: ['"Inter"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+          },
+          colors: {
+            ink: { 950: '#05060a', 900: '#0a0c14', 800: '#10131d', 700: '#171b28', 600: '#222838' },
+            cyan: { 400: '#5fe8ff', 500: '#22d3ee' },
+            magenta: { 400: '#ff2cd4', 500: '#ec4899' },
+            sun: { 400: '#ff8a3d', 500: '#f97316' },
+            flag: { 500: '#ff3838' },
+          },
+          keyframes: {
+            scan: { '0%': { transform: 'translateY(-100%)' }, '100%': { transform: 'translateY(100%)' } },
+            flicker: { '0%,100%': { opacity: 1 }, '50%': { opacity: 0.7 } },
+            pulseRing: { '0%': { transform: 'scale(0.9)', opacity: 0.6 }, '100%': { transform: 'scale(1.4)', opacity: 0 } },
+          },
+          animation: {
+            scan: 'scan 2.4s linear infinite',
+            flicker: 'flicker 3s ease-in-out infinite',
+            pulseRing: 'pulseRing 1.6s ease-out infinite',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    :root {
+      --bg:        #05060a;
+      --surface:   #0a0c14;
+      --surface-2: #10131d;
+      --fg:        #f5f7fb;
+      --fg-soft:   #cbd2e0;
+      --muted:     #7a8499;
+      --border:    #1e2330;
+      --accent:    #5fe8ff;
+      --accent-2:  #ff2cd4;
+      --accent-3:  #ff8a3d;
+
+      --font-display: 'Space Grotesk', system-ui, sans-serif;
+      --font-body:    'Inter', system-ui, sans-serif;
+      --font-mono:    'JetBrains Mono', ui-monospace, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    html, body, #root { width: 100%; height: 100%; }
+    body {
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-body);
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+    canvas { display: block; touch-action: none; outline: none; }
+    button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+    a { color: inherit; text-decoration: none; }
+    ::selection { background: rgba(95, 232, 255, 0.35); color: #fff; }
+
+    /* ---------- Loading ---------- */
+    #boot {
+      position: fixed; inset: 0; z-index: 50;
+      background: radial-gradient(ellipse at center, #0a0c14 0%, #05060a 60%);
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--font-mono);
+      transition: opacity 0.6s ease;
+    }
+    #boot.gone { opacity: 0; pointer-events: none; }
+    #boot .stack { width: min(420px, 80vw); }
+    #boot .title {
+      font-family: var(--font-display);
+      font-size: clamp(1.5rem, 4vw, 2rem);
+      letter-spacing: -0.02em;
+      margin-bottom: 1.25rem;
+    }
+    #boot .bar {
+      height: 2px; width: 100%;
+      background: rgba(255,255,255,0.08);
+      position: relative; overflow: hidden;
+    }
+    #boot .bar > span {
+      position: absolute; inset: 0;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transform-origin: left;
+      transform: scaleX(0);
+      transition: transform 0.25s ease;
+    }
+    #boot .meta {
+      display: flex; justify-content: space-between;
+      margin-top: 0.75rem;
+      font-size: 0.7rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* ---------- HUD common ---------- */
+    .hud {
+      position: fixed; inset: 0; pointer-events: none; z-index: 20;
+      font-family: var(--font-body);
+    }
+    .hud > * { pointer-events: auto; }
+    .hud-panel {
+      background: rgba(10, 12, 20, 0.72);
+      backdrop-filter: blur(12px) saturate(140%);
+      -webkit-backdrop-filter: blur(12px) saturate(140%);
+      border: 1px solid rgba(255,255,255,0.08);
+      box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+    }
+    .mono { font-family: var(--font-mono); letter-spacing: 0.06em; }
+    .display { font-family: var(--font-display); letter-spacing: -0.02em; }
+
+    .scanline::after {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(transparent 50%, rgba(255,255,255,0.02) 50%);
+      background-size: 100% 3px;
+      pointer-events: none;
+      mix-blend-mode: overlay;
+      opacity: 0.4;
+    }
+
+    /* Speedometer needle */
+    .needle { transform-origin: 50% 100%; transition: transform 0.08s linear; }
+
+    /* Joystick */
+    .joystick {
+      position: fixed; width: 140px; height: 140px;
+      bottom: 24px; left: 24px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.12);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 25; touch-action: none;
+    }
+    .joystick .knob {
+      position: absolute; left: 50%; top: 50%;
+      width: 56px; height: 56px;
+      margin: -28px 0 0 -28px;
+      border-radius: 999px;
+      background: radial-gradient(circle at 30% 30%, rgba(95,232,255,0.5), rgba(95,232,255,0.15));
+      border: 1px solid rgba(95,232,255,0.4);
+      transition: transform 0.05s linear;
+    }
+    .action-btn {
+      position: fixed;
+      width: 64px; height: 64px;
+      border-radius: 999px;
+      font-family: var(--font-mono); font-size: 0.7rem;
+      color: var(--fg);
+      display: flex; align-items: center; justify-content: center;
+      border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(255,255,255,0.04);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 25; touch-action: none;
+      letter-spacing: 0.1em;
+    }
+
+    @media (min-width: 900px) {
+      .joystick, .action-btn { display: none; }
+    }
+
+    /* Hide HUD on selector screen */
+    .hud.hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div id="boot">
+    <div class="stack">
+      <div class="title">PRESS START</div>
+      <div class="bar"><span id="bootBar"></span></div>
+      <div class="meta"><span>INITIALISING</span><span id="bootPct">0%</span></div>
+    </div>
+  </div>
+
+  <div id="root"></div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "react":                       "https://esm.sh/react@18.3.1",
+      "react-dom":                   "https://esm.sh/react-dom@18.3.1?external=react",
+      "react-dom/client":            "https://esm.sh/react-dom@18.3.1/client?external=react",
+      "react/jsx-runtime":           "https://esm.sh/react@18.3.1/jsx-runtime",
+      "three":                       "https://esm.sh/three@0.160.0",
+      "@react-three/fiber":          "https://esm.sh/@react-three/fiber@8.15.19?external=react,react-dom,three",
+      "@react-three/drei":           "https://esm.sh/@react-three/drei@9.99.0?external=react,react-dom,three,@react-three/fiber",
+      "zustand":                     "https://esm.sh/zustand@4.5.0?external=react",
+      "framer-motion":               "https://esm.sh/framer-motion@11.0.0?external=react,react-dom"
+    }
+  }
+  </script>
+
+  <script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+
+  <script type="text/babel" data-type="module" data-presets="react">
+    import React, { useState, useRef, useEffect, useMemo, Suspense } from 'react';
+    import { createRoot } from 'react-dom/client';
+    import * as THREE from 'three';
+    import { Canvas, useFrame, useThree } from '@react-three/fiber';
+    import {
+      Environment, Stars, Text, Html, Sparkles
+    } from '@react-three/drei';
+    import { create } from 'zustand';
+    import { motion, AnimatePresence } from 'framer-motion';
+
+    /* =====================================================================
+       DATA — Cars, Zones, Projects, Experience, About, Contact
+       ===================================================================== */
+
+    const CARS = [
+      {
+        id: 'porsche', name: 'Porsche 911', tagline: 'Timeless precision',
+        body: '#c1272d', glass: '#1a1a1a', trim: '#e8e8e8',
+        desc: 'The benchmark sports car. Rear-engine balance, telepathic steering.',
+        vibe: 'Refined, balanced, quietly fast',
+        silhouette: { length: 4.2, width: 1.85, height: 1.18, hood: 0.9, cabin: 0.55, rear: 0.4, wheelbase: 2.4 },
+        headlight: '#fff8dc', wheel: 0.34,
+      },
+      {
+        id: 'lambo', name: 'Lamborghini Huracán', tagline: 'Untamed aggression',
+        body: '#f5d300', glass: '#1a1a1a', trim: '#222',
+        desc: 'V10 fury. Low, wide, theatrical — every surface screams intent.',
+        vibe: 'Loud, sharp, cinematic',
+        silhouette: { length: 4.5, width: 2.0, height: 1.05, hood: 0.7, cabin: 0.45, rear: 0.95, wheelbase: 2.5 },
+        headlight: '#ffe4a8', wheel: 0.36,
+      },
+      {
+        id: 'gwagon', name: 'Mercedes-AMG G 63', tagline: 'Squared elegance',
+        body: '#0a0a0a', glass: '#0d0d12', trim: '#bf9b30',
+        desc: 'Status as architecture. Doors close like bank vaults.',
+        vibe: 'Commanding, luxurious, deliberate',
+        silhouette: { length: 4.6, width: 1.95, height: 1.95, hood: 1.1, cabin: 1.2, rear: 1.1, wheelbase: 2.85 },
+        headlight: '#fff5e0', wheel: 0.48,
+      },
+      {
+        id: 'delorean', name: 'DeLorean DMC-12', tagline: '1.21 gigawatts',
+        body: '#c8c8d0', glass: '#1a1a1a', trim: '#5fe8ff',
+        desc: 'Stainless steel. Gull wings. A time machine disguised as a coupé.',
+        vibe: 'Retro, ironic, paradoxical',
+        silhouette: { length: 4.25, width: 1.85, height: 1.15, hood: 0.7, cabin: 0.7, rear: 0.55, wheelbase: 2.5 },
+        headlight: '#e8faff', wheel: 0.35,
+      },
+    ];
+
+    const ZONES = [
+      { id: 'city',      name: 'NEON CITY',      sub: 'Featured Projects',   x:   0, z: -110, color: '#ff2cd4', accent: '#5fe8ff' },
+      { id: 'mountains', name: 'SUNSET RANGE',   sub: 'About Me',            x:  110, z:    0, color: '#ff8a3d', accent: '#ffd28a' },
+      { id: 'racetrack', name: 'APEX CIRCUIT',    sub: 'Experience',          x:   0, z:  110, color: '#ff3838', accent: '#ffd23f' },
+      { id: 'void',      name: 'COSMIC VOID',    sub: 'Contact',             x: -110, z:    0, color: '#5fe8ff', accent: '#a78bfa' },
+    ];
+
+    const PROJECTS = [
+      { id: 'p1', name: 'Caja los Andes RPA',   tech: 'Automation Anywhere · UiPath',   desc: 'Bot de RPA para ajustes automatizados según requerimientos del cliente. Operación en producción para Caja los Andes.' },
+      { id: 'p2', name: 'Credicorp Appian',     tech: 'Appian · PL/SQL',                desc: 'Administración de plataforma Appian: disponibilidad, rendimiento y soporte técnico para Credicorp Bank.' },
+      { id: 'p3', name: 'Towerbank Microsvc',   tech: 'NestJS · TypeScript · CI/CD',    desc: 'Microservicios para procesos de persona jurídica, integración de sistemas, pruebas y despliegue continuo.' },
+      { id: 'p4', name: 'Sinacaf Backend',      tech: 'NestJS · TypeScript',            desc: 'Desarrollo de microservicios backend con NestJS y TypeScript para Sinacaf.' },
+      { id: 'p5', name: 'Enel Reclamos Bot',    tech: 'UiPath · Power Automate',        desc: 'Automatización del proceso de reclamos eléctricos para Enel Colombia con UiPath.' },
+      { id: 'p6', name: 'Cardif SFTP Flow',     tech: 'Axway · SFTP',                  desc: 'Optimización de bots de inscripción de tarjetas de crédito y flujos SFTP en Axway.' },
+    ];
+
+    const EXPERIENCE = [
+      { year: '2025–', role: 'Tech Lead / Dev RPA', company: 'Caja los Andes', desc: 'Líder técnico en bots RPA. Arquitectura, planificación y gestión del equipo (Rocketbot, Automation Anywhere).' },
+      { year: '2025–', role: 'Desarrollador RPA', company: 'VASS · Geopark',  desc: 'Ajustes de bots según requerimientos del cliente. Stack: UiPath, Rocketbot, Power Automate.' },
+      { year: '2024',  role: 'Líder Técnico',      company: 'VASS · Monifi',   desc: 'Migración de datos vía RPA. Liderazgo técnico del proyecto.' },
+      { year: '2024',  role: 'Appian Admin',       company: 'VASS · Credicorp',desc: 'Administrador de plataforma Appian: disponibilidad, rendimiento y soporte técnico.' },
+      { year: '2024',  role: 'Full Stack Dev',     company: 'VASS · Towerbank',desc: 'Desarrollo en Appian: procesos de persona jurídica, integración de sistemas, CI/CD.' },
+      { year: '2023–24', role: 'Backend Dev',      company: 'VASS · Sinacaf',  desc: 'Desarrollo de microservicios con NestJS y TypeScript.' },
+      { year: '2023–24', role: 'RPA Developer',    company: 'VASS · Cardif',   desc: 'Optimización de bots de inscripción de tarjetas y flujos SFTP en Axway.' },
+      { year: '2022–23', role: 'RPA Developer',    company: 'VASS · Enel',     desc: 'Automatización del proceso de reclamos eléctricos con UiPath.' },
+    ];
+
+    const ABOUT = {
+      name: 'Ian Robinson Celis Berríos',
+      title: 'Analista Programador Computacional',
+      tagline: 'Desarrollador de software · RPA · Low-Code · Web',
+      traits: ['Versátil', 'Orientado a resultados', 'Aprendiz rápido'],
+      facts: [
+        '2+ años automatizando procesos para clientes enterprise (Sencillito, Enel, Cardif, Towerbank, Sinacaf, Credicorp, Caja los Andes, Geopark)',
+        'Stack: UiPath, Rocketbot, Automation Anywhere, Power Automate, Appian, NestJS, TypeScript, Node.js, Python',
+        'Certificado Rocketbot Expert Level 1 y 2 + Appian Developer',
+        'Desde Santiago, Chile — disponible para remoto y proyectos LATAM',
+      ],
+    };
+
+    const CONTACT = {
+      email: 'Iancelis1395@gmail.com',
+      github: '@iancberrios',
+      linkedin: 'in/ian-celis-berrios',
+      phone: '+56 9 77039960',
+      location: 'Santiago, Chile',
+    };
+
+    /* =====================================================================
+       STATE
+       ===================================================================== */
+
+    const useStore = create((set, get) => ({
+      screen: 'selector',                  // 'selector' | 'driving'
+      selectedCar: null,
+      hoveredCar: null,
+      currentZone: null,
+      showZoneTitle: false,
+      zoneTitleText: '',
+      carPosition: [0, 0, 0],
+      carRotation: 0,
+      carSpeed: 0,
+      boost: false,
+      brake: false,
+      showMap: false,
+      interaction: null,
+      selectedProject: null,
+      loading: true,
+      progress: 0,
+
+      selectCar: (id) => {
+        const car = CARS.find((c) => c.id === id);
+        localStorage.setItem('portfolio.car', id);
+        set({ selectedCar: car, screen: 'driving' });
+      },
+      resumeCar: () => {
+        const id = localStorage.getItem('portfolio.car');
+        if (id) {
+          const car = CARS.find((c) => c.id === id);
+          if (car) set({ selectedCar: car, screen: 'driving' });
+        }
+      },
+      setHoveredCar: (id) => set({ hoveredCar: id }),
+      setZone: (zoneId, name, color) => {
+        const cur = get().currentZone;
+        if (cur !== zoneId) {
+          set({ currentZone: zoneId, showZoneTitle: true, zoneTitleText: name });
+          setTimeout(() => set({ showZoneTitle: false }), 2800);
+        }
+      },
+      setCarState: (s) => set(s),
+      toggleMap: () => set((s) => ({ showMap: !s.showMap })),
+      setInteraction: (i) => set({ interaction: i }),
+      setProject: (p) => set({ selectedProject: p }),
+      setLoading: (v, p = 1) => set({ loading: v, progress: p }),
+    }));
+
+    /* =====================================================================
+       INPUT — keyboard + touch
+       ===================================================================== */
+
+    function useInput() {
+      const keys = useRef({ forward: false, back: false, left: false, right: false, boost: false, interact: false, map: false });
+      const joystick = useRef({ x: 0, y: 0, active: false });
+      const [touch, setTouch] = useState({ x: 0, y: 0, active: false });
+
+      useEffect(() => {
+        const down = (e) => {
+          const k = e.key.toLowerCase();
+          if (['w','arrowup'].includes(k))    keys.current.forward = true;
+          if (['s','arrowdown'].includes(k))  keys.current.back = true;
+          if (['a','arrowleft'].includes(k))  keys.current.left = true;
+          if (['d','arrowright'].includes(k)) keys.current.right = true;
+          if (k === ' ')                      { keys.current.boost = true; e.preventDefault(); }
+          if (k === 'e')                      keys.current.interact = true;
+          if (k === 'm')                      keys.current.map = true;
+        };
+        const up = (e) => {
+          const k = e.key.toLowerCase();
+          if (['w','arrowup'].includes(k))    keys.current.forward = false;
+          if (['s','arrowdown'].includes(k))  keys.current.back = false;
+          if (['a','arrowleft'].includes(k))  keys.current.left = false;
+          if (['d','arrowright'].includes(k)) keys.current.right = false;
+          if (k === ' ')                      keys.current.boost = false;
+          if (k === 'e')                      keys.current.interact = false;
+          if (k === 'm')                      keys.current.map = false;
+        };
+        window.addEventListener('keydown', down);
+        window.addEventListener('keyup', up);
+        return () => {
+          window.removeEventListener('keydown', down);
+          window.removeEventListener('keyup', up);
+        };
+      }, []);
+
+      return { keys, joystick, touch, setTouch };
+    }
+
+    /* =====================================================================
+       LOW-POLY CAR MODELS — distinct silhouettes
+       ===================================================================== */
+
+    function Wheel({ position, radius = 0.34, width = 0.28, color = '#0a0a0a', accent = '#888' }) {
+      const ref = useRef();
+      useFrame((_, dt) => {
+        if (!ref.current) return;
+        ref.current.rotation.x += 60 * dt * (useStore.getState().carSpeed / 60);
+      });
+      return (
+        <group position={position}>
+          <mesh ref={ref} castShadow>
+            <cylinderGeometry args={[radius, radius, width, 16]} />
+            <meshStandardMaterial color={color} roughness={0.7} metalness={0.1} />
+          </mesh>
+          <mesh>
+            <cylinderGeometry args={[radius * 0.55, radius * 0.55, width + 0.005, 8]} />
+            <meshStandardMaterial color={accent} roughness={0.3} metalness={0.85} />
+          </mesh>
+        </group>
+      );
+    }
+
+    function CarModel({ carId, spinning = false, ...props }) {
+      const ref = useRef();
+      const car = CARS.find((c) => c.id === carId) || CARS[0];
+      const s = car.silhouette;
+
+      useFrame((_, dt) => {
+        if (!ref.current) return;
+        if (spinning) ref.current.rotation.y += dt * 0.6;
+        // Slight body roll with steering
+        const ks = window.__keys;
+        const targetRoll = ks && ks.left ? 0.05 : ks && ks.right ? -0.05 : 0;
+        ref.current.rotation.z += (targetRoll - ref.current.rotation.z) * Math.min(1, dt * 5);
+      });
+
+      return (
+        <group ref={ref} {...props}>
+          {/* Body — main shape built from primitives */}
+          {/* Lower chassis */}
+          <mesh position={[0, s.height * 0.35, 0]} castShadow>
+            <boxGeometry args={[s.width, s.height * 0.55, s.length]} />
+            <meshStandardMaterial color={car.body} roughness={0.4} metalness={car.id === 'delorean' ? 0.7 : 0.5} />
+          </mesh>
+
+          {/* Hood — front slab */}
+          <mesh position={[0, s.height * 0.78, s.length * 0.32]} castShadow>
+            <boxGeometry args={[s.width * 0.95, s.hood * 0.35, s.length * 0.35]} />
+            <meshStandardMaterial color={car.body} roughness={0.35} metalness={0.55} />
+          </mesh>
+
+          {/* Cabin / roof */}
+          <mesh position={[0, s.height * 0.78 + s.cabin * 0.5, 0]} castShadow>
+            <boxGeometry args={[s.width * 0.86, s.cabin, s.length * 0.45]} />
+            <meshStandardMaterial color={car.glass} roughness={0.2} metalness={0.6} envMapIntensity={1.2} />
+          </mesh>
+
+          {/* Roof rails for G-Wagon */}
+          {car.id === 'gwagon' && (
+            <>
+              <mesh position={[0, s.height * 0.78 + s.cabin + 0.04, 0]} castShadow>
+                <boxGeometry args={[s.width * 0.7, 0.04, s.length * 0.4]} />
+                <meshStandardMaterial color="#222" />
+              </mesh>
+              <mesh position={[0, s.height * 0.78 + s.cabin + 0.1, s.length * 0.22]} castShadow>
+                <boxGeometry args={[s.width * 0.85, 0.08, 0.05]} />
+                <meshStandardMaterial color="#222" />
+              </mesh>
+              <mesh position={[0, s.height * 0.78 + s.cabin + 0.1, -s.length * 0.22]} castShadow>
+                <boxGeometry args={[s.width * 0.85, 0.08, 0.05]} />
+                <meshStandardMaterial color="#222" />
+              </mesh>
+            </>
+          )}
+
+          {/* Rear spoiler for Lambo */}
+          {car.id === 'lambo' && (
+            <mesh position={[0, s.height * 0.95, -s.length * 0.45]} castShadow>
+              <boxGeometry args={[s.width * 0.85, 0.04, 0.18]} />
+              <meshStandardMaterial color={car.body} roughness={0.3} metalness={0.6} />
+            </mesh>
+          )}
+
+          {/* DeLorean details — stainless lines + flux capacitor */}
+          {car.id === 'delorean' && (
+            <>
+              {/* Horizontal brushed-steel stripes */}
+              <mesh position={[0, s.height * 0.5, s.length * 0.4]}>
+                <boxGeometry args={[s.width * 1.01, 0.02, 0.03]} />
+                <meshStandardMaterial color="#e8e8ee" metalness={0.95} roughness={0.25} />
+              </mesh>
+              <mesh position={[0, s.height * 0.5, -s.length * 0.4]}>
+                <boxGeometry args={[s.width * 1.01, 0.02, 0.03]} />
+                <meshStandardMaterial color="#e8e8ee" metalness={0.95} roughness={0.25} />
+              </mesh>
+              {/* Flux capacitor — 3 glowing tubes at rear */}
+              {[-0.18, 0, 0.18].map((dx, i) => (
+                <group key={i} position={[dx, s.height * 0.55, -s.length * 0.46]}>
+                  <mesh>
+                    <cylinderGeometry args={[0.04, 0.04, 0.05, 8]} />
+                    <meshStandardMaterial color="#5fe8ff" emissive="#5fe8ff" emissiveIntensity={2.5} />
+                  </mesh>
+                  <pointLight color="#5fe8ff" intensity={0.6} distance={2} />
+                </group>
+              ))}
+            </>
+          )}
+
+          {/* Headlights */}
+          {[-1, 1].map((side) => (
+            <group key={side} position={[s.width * 0.32 * side, s.height * 0.55, s.length * 0.48]}>
+              <mesh>
+                <boxGeometry args={[0.3, 0.12, 0.05]} />
+                <meshStandardMaterial color={car.headlight} emissive={car.headlight} emissiveIntensity={1.2} />
+              </mesh>
+              <pointLight color={car.headlight} intensity={0.4} distance={3} position={[0, 0, 0.3]} />
+            </group>
+          ))}
+
+          {/* Tail lights */}
+          {[-1, 1].map((side) => (
+            <mesh key={side} position={[s.width * 0.35 * side, s.height * 0.55, -s.length * 0.48]}>
+              <boxGeometry args={[0.32, 0.1, 0.04]} />
+              <meshStandardMaterial color="#ff2c2c" emissive="#ff2c2c" emissiveIntensity={1.4} />
+            </mesh>
+          ))}
+
+          {/* Grille */}
+          <mesh position={[0, s.height * 0.32, s.length * 0.502]}>
+            <boxGeometry args={[s.width * 0.7, s.height * 0.22, 0.02]} />
+            <meshStandardMaterial color="#0a0a0a" roughness={0.7} />
+          </mesh>
+
+          {/* Wheels */}
+          <Wheel position={[ s.width * 0.5, s.wheel,  s.wheelbase * 0.5]} radius={car.wheel} accent={car.trim} />
+          <Wheel position={[-s.width * 0.5, s.wheel,  s.wheelbase * 0.5]} radius={car.wheel} accent={car.trim} />
+          <Wheel position={[ s.width * 0.5, s.wheel, -s.wheelbase * 0.5]} radius={car.wheel} accent={car.trim} />
+          <Wheel position={[-s.width * 0.5, s.wheel, -s.wheelbase * 0.5]} radius={car.wheel} accent={car.trim} />
+
+          {/* Underglow for neon vibe */}
+          <pointLight color={car.id === 'delorean' ? '#5fe8ff' : car.body} intensity={0.6} distance={3} position={[0, 0.1, 0]} />
+        </group>
+      );
+    }
+
+    /* =====================================================================
+       ZONES
+       ===================================================================== */
+
+    function GroundPlate() {
+      return (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]} receiveShadow>
+          <planeGeometry args={[400, 400]} />
+          <meshStandardMaterial color="#0c0e16" roughness={0.95} />
+        </mesh>
+      );
+    }
+
+    function Road() {
+      // Cross-shaped road connecting zones
+      return (
+        <group>
+          {/* NS road */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} receiveShadow>
+            <planeGeometry args={[10, 220]} />
+            <meshStandardMaterial color="#181a22" roughness={0.9} />
+          </mesh>
+          {/* EW road */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} receiveShadow>
+            <planeGeometry args={[220, 10]} />
+            <meshStandardMaterial color="#181a22" roughness={0.9} />
+          </mesh>
+          {/* Lane stripes */}
+          {Array.from({ length: 18 }).map((_, i) => (
+            <mesh key={`ns-${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, -100 + i * 12]}>
+              <planeGeometry args={[0.4, 3]} />
+              <meshStandardMaterial color="#5fe8ff" emissive="#5fe8ff" emissiveIntensity={0.6} />
+            </mesh>
+          ))}
+          {Array.from({ length: 18 }).map((_, i) => (
+            <mesh key={`ew-${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[-100 + i * 12, 0.01, 0]}>
+              <planeGeometry args={[3, 0.4]} />
+              <meshStandardMaterial color="#5fe8ff" emissive="#5fe8ff" emissiveIntensity={0.6} />
+            </mesh>
+          ))}
+        </group>
+      );
+    }
+
+    function NeonCity() {
+      const buildings = useMemo(() => {
+        const arr = [];
+        for (let i = 0; i < 14; i++) {
+          const angle = (i / 14) * Math.PI * 2;
+          const r = 35 + (i % 3) * 8;
+          arr.push({
+            x: Math.cos(angle) * r,
+            z: -110 + Math.sin(angle) * r,
+            h: 8 + Math.random() * 14,
+            w: 6 + Math.random() * 4,
+            d: 6 + Math.random() * 4,
+            color: ['#ff2cd4', '#5fe8ff', '#a78bfa', '#22d3ee'][i % 4],
+            project: PROJECTS[i % PROJECTS.length],
+          });
+        }
+        return arr;
+      }, []);
+
+      const setInteraction = useStore((s) => s.setInteraction);
+      const setProject = useStore((s) => s.setProject);
+      const carPos = useStore((s) => s.carPosition);
+
+      return (
+        <group position={[0, 0, -110]}>
+          {/* Project buildings */}
+          {buildings.map((b, i) => {
+            const dx = carPos[0] - b.x;
+            const dz = carPos[2] - (b.z);
+            const dist = Math.sqrt(dx * dx + dz * dz);
+            return (
+              <group key={i} position={[b.x, 0, b.z]}>
+                <mesh position={[0, b.h / 2, 0]} castShadow>
+                  <boxGeometry args={[b.w, b.h, b.d]} />
+                  <meshStandardMaterial color="#0a0c14" roughness={0.6} metalness={0.3} />
+                </mesh>
+                {/* Neon sign / billboard */}
+                <mesh position={[0, b.h * 0.7, b.d / 2 + 0.05]}>
+                  <planeGeometry args={[b.w * 0.8, b.h * 0.18]} />
+                  <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={1.4} />
+                </mesh>
+                {/* Project name */}
+                <Text
+                  position={[0, b.h * 0.78, b.d / 2 + 0.06]}
+                  fontSize={Math.min(b.w * 0.18, 1.2)}
+                  color="#05060a"
+                  anchorX="center"
+                  anchorY="middle"
+                  outlineWidth={0.005}
+                  outlineColor="#fff"
+                >
+                  {b.project.name.toUpperCase()}
+                </Text>
+                <Text
+                  position={[0, b.h * 0.63, b.d / 2 + 0.06]}
+                  fontSize={Math.min(b.w * 0.06, 0.4)}
+                  color="#05060a"
+                  anchorX="center"
+                  anchorY="middle"
+                >
+                  {b.project.tech}
+                </Text>
+                {/* Vertical neon strips */}
+                {[-1, 1].map((side) => (
+                  <mesh key={side} position={[b.w / 2 * side, b.h * 0.45, b.d / 2 + 0.02]}>
+                    <planeGeometry args={[0.05, b.h * 0.7]} />
+                    <meshStandardMaterial color={b.color} emissive={b.color} emissiveIntensity={2} />
+                  </mesh>
+                ))}
+                {dist < 10 && (
+                  <Html position={[0, b.h + 1, 0]} center distanceFactor={20} style={{ pointerEvents: 'none' }}>
+                    <div className="px-3 py-1 rounded mono text-[10px] bg-black/80 border border-white/10 text-white/70 whitespace-nowrap">
+                      [E] READ · {b.project.name}
+                    </div>
+                  </Html>
+                )}
+              </group>
+            );
+          })}
+
+          {/* Neon ground pulse */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+            <ringGeometry args={[28, 60, 64]} />
+            <meshBasicMaterial color="#ff2cd4" transparent opacity={0.08} side={THREE.DoubleSide} />
+          </mesh>
+
+          {/* Rain */}
+          <Rain count={600} area={70} color="#5fe8ff" />
+
+          {/* Floating sparks */}
+          <Sparkles count={60} scale={[50, 12, 50]} size={2} speed={0.4} color="#ff2cd4" />
+        </group>
+      );
+    }
+
+    function Rain({ count = 400, area = 60, color = '#5fe8ff' }) {
+      const ref = useRef();
+      const positions = useMemo(() => {
+        const arr = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          arr[i * 3]     = (Math.random() - 0.5) * area;
+          arr[i * 3 + 1] = Math.random() * 20;
+          arr[i * 3 + 2] = (Math.random() - 0.5) * area;
+        }
+        return arr;
+      }, [count, area]);
+
+      useFrame((_, dt) => {
+        if (!ref.current) return;
+        const pos = ref.current.geometry.attributes.position.array;
+        for (let i = 0; i < count; i++) {
+          pos[i * 3 + 1] -= 18 * dt;
+          if (pos[i * 3 + 1] < 0) pos[i * 3 + 1] = 20;
+        }
+        ref.current.geometry.attributes.position.needsUpdate = true;
+      });
+
+      return (
+        <points ref={ref}>
+          <bufferGeometry>
+            <bufferAttribute attach="attributes-position" count={count} array={positions} itemSize={3} />
+          </bufferGeometry>
+          <pointsMaterial color={color} size={0.05} transparent opacity={0.6} />
+        </points>
+      );
+    }
+
+    function SunsetMountains() {
+      return (
+        <group position={[110, 0, 0]}>
+          {/* Sun */}
+          <mesh position={[0, 30, -40]}>
+            <sphereGeometry args={[8, 32, 32]} />
+            <meshBasicMaterial color="#ffd28a" />
+          </mesh>
+          <mesh position={[0, 30, -39]}>
+            <sphereGeometry args={[9, 32, 32]} />
+            <meshBasicMaterial color="#ff8a3d" transparent opacity={0.25} />
+          </mesh>
+          {/* Mountain ring */}
+          {Array.from({ length: 16 }).map((_, i) => {
+            const a = (i / 16) * Math.PI * 2;
+            const r = 60 + (i % 3) * 6;
+            const h = 18 + Math.random() * 22;
+            return (
+              <mesh key={i} position={[Math.cos(a) * r, h / 2, Math.sin(a) * r]} castShadow>
+                <coneGeometry args={[12 + (i % 4) * 2, h, 6]} />
+                <meshStandardMaterial color={i % 2 ? '#3a2030' : '#2a1820'} roughness={0.85} flatShading />
+              </mesh>
+            );
+          })}
+          {/* Inner monument — pedestal with bio */}
+          <group position={[0, 0, 0]}>
+            <mesh position={[0, 1.5, 0]} castShadow receiveShadow>
+              <cylinderGeometry args={[3, 3.5, 3, 8]} />
+              <meshStandardMaterial color="#1a1820" roughness={0.6} metalness={0.4} />
+            </mesh>
+            <mesh position={[0, 3.2, 0]}>
+              <cylinderGeometry args={[3.2, 3.2, 0.1, 8]} />
+              <meshStandardMaterial color="#ff8a3d" emissive="#ff8a3d" emissiveIntensity={0.6} />
+            </mesh>
+            <Text position={[0, 6.5, 0]} fontSize={1.6} color="#fff5e0" anchorX="center" anchorY="middle">
+              {ABOUT.name.toUpperCase()}
+            </Text>
+            <Text position={[0, 5.0, 0]} fontSize={0.5} color="#ff8a3d" anchorX="center" anchorY="middle">
+              {ABOUT.title.toUpperCase()}
+            </Text>
+            {ABOUT.traits.map((t, i) => (
+              <Text key={i} position={[0, 4.0 - i * 0.55, 0]} fontSize={0.32} color="#ffd28a" anchorX="center" anchorY="middle">
+                · {t}
+              </Text>
+            ))}
+            {/* Back panel of facts */}
+            <mesh position={[0, 1.8, 4]}>
+              <planeGeometry args={[6, 3]} />
+              <meshStandardMaterial color="#0a0c14" transparent opacity={0.85} side={THREE.DoubleSide} />
+            </mesh>
+            {ABOUT.facts.map((f, i) => (
+              <Text key={i} position={[0, 2.6 - i * 0.5, 4.01]} fontSize={0.22} color="#fff5e0" anchorX="center" anchorY="middle" maxWidth={5}>
+                {f}
+              </Text>
+            ))}
+          </group>
+
+          {/* Floating embers */}
+          <Sparkles count={80} scale={[50, 30, 50]} size={2.5} speed={0.3} color="#ff8a3d" />
+        </group>
+      );
+    }
+
+    function Racetrack() {
+      return (
+        <group position={[0, 0, 110]}>
+          {/* Track surface */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]} receiveShadow>
+            <ringGeometry args={[20, 32, 64]} />
+            <meshStandardMaterial color="#1a1a22" roughness={0.95} />
+          </mesh>
+          {/* Inner */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
+            <circleGeometry args={[20, 64]} />
+            <meshStandardMaterial color="#0a0c14" roughness={0.95} />
+          </mesh>
+          {/* Center stripe */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+            <ringGeometry args={[25.5, 26.5, 64]} />
+            <meshStandardMaterial color="#ffd23f" emissive="#ffd23f" emissiveIntensity={0.4} />
+          </mesh>
+          {/* Curbs */}
+          {Array.from({ length: 32 }).map((_, i) => {
+            const a = (i / 32) * Math.PI * 2;
+            const r = 31.2;
+            return (
+              <mesh key={i} rotation={[-Math.PI / 2, 0, -a]} position={[Math.cos(a) * r, 0.03, Math.sin(a) * r]}>
+                <planeGeometry args={[1.2, 0.6]} />
+                <meshStandardMaterial color={i % 2 ? '#ff3838' : '#fff'} emissive={i % 2 ? '#ff3838' : '#fff'} emissiveIntensity={0.2} />
+              </mesh>
+            );
+          })}
+
+          {/* Checkpoints */}
+          {EXPERIENCE.map((e, i) => {
+            const a = (i / EXPERIENCE.length) * Math.PI * 2 + Math.PI / 4;
+            const r = 26;
+            const x = Math.cos(a) * r;
+            const z = Math.sin(a) * r;
+            return (
+              <group key={i} position={[x, 0, z]}>
+                {/* Arch */}
+                <mesh position={[0, 2.5, 0]} castShadow>
+                  <boxGeometry args={[6, 0.5, 0.4]} />
+                  <meshStandardMaterial color="#ff3838" emissive="#ff3838" emissiveIntensity={1.2} />
+                </mesh>
+                {[-3, 3].map((side) => (
+                  <mesh key={side} position={[side, 1.25, 0]} castShadow>
+                    <boxGeometry args={[0.4, 2.5, 0.4]} />
+                    <meshStandardMaterial color="#222" />
+                  </mesh>
+                ))}
+                {/* Year + role */}
+                <Text position={[0, 4, 0]} fontSize={0.9} color="#fff" anchorX="center" anchorY="middle" outlineWidth={0.02} outlineColor="#000">
+                  {e.year}
+                </Text>
+                <Text position={[0, 3.2, 0]} fontSize={0.4} color="#ffd23f" anchorX="center" anchorY="middle">
+                  {e.role}
+                </Text>
+                <Text position={[0, -0.6, 0]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.5} color="#fff" anchorX="center" anchorY="middle">
+                  {e.company.toUpperCase()}
+                </Text>
+              </group>
+            );
+          })}
+
+          {/* Finish line / trophy */}
+          <group position={[26, 0, 0]}>
+            <mesh position={[0, 4, 0]} castShadow>
+              <cylinderGeometry args={[0.4, 0.6, 8, 8]} />
+              <meshStandardMaterial color="#ffd23f" emissive="#ffd23f" emissiveIntensity={0.8} metalness={0.7} roughness={0.3} />
+            </mesh>
+            <mesh position={[0, 8.5, 0]}>
+              <torusGeometry args={[1, 0.15, 8, 24]} />
+              <meshStandardMaterial color="#ffd23f" emissive="#ffd23f" emissiveIntensity={1.2} metalness={0.8} roughness={0.2} />
+            </mesh>
+            <pointLight position={[0, 6, 0]} color="#ffd23f" intensity={1.5} distance={15} />
+            <Text position={[0, 10.5, 0]} fontSize={0.6} color="#ffd23f" anchorX="center" anchorY="middle">
+              FINISH · APEX
+            </Text>
+          </group>
+
+          {/* Checkered floor pattern */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[22, 0.02, 0]}>
+            <planeGeometry args={[6, 2]} />
+            <meshStandardMaterial color="#fff" />
+          </mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[20, 0.025, 0]}>
+            <planeGeometry args={[2, 2]} />
+            <meshStandardMaterial color="#000" />
+          </mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[24, 0.025, 0]}>
+            <planeGeometry args={[2, 2]} />
+            <meshStandardMaterial color="#000" />
+          </mesh>
+
+          {/* Stadium floodlights */}
+          {[-25, 25].map((x) => (
+            <group key={x} position={[x, 0, 0]}>
+              <mesh position={[0, 10, 0]}>
+                <sphereGeometry args={[1.5, 16, 16]} />
+                <meshBasicMaterial color="#fff5e0" />
+              </mesh>
+              <pointLight position={[0, 10, 0]} color="#fff5e0" intensity={1.2} distance={50} />
+            </group>
+          ))}
+        </group>
+      );
+    }
+
+    function CosmicVoid() {
+      return (
+        <group position={[-110, 0, 0]}>
+          {/* Holographic platforms with contact info */}
+          {[
+            { label: 'EMAIL',    value: CONTACT.email,    color: '#5fe8ff', pos: [0, 4, -8], url: `mailto:${CONTACT.email}` },
+            { label: 'GITHUB',   value: CONTACT.github,   color: '#a78bfa', pos: [-8, 4, 0], url: '#' },
+            { label: 'LINKEDIN', value: CONTACT.linkedin, color: '#5fe8ff', pos: [8, 4, 0],  url: '#' },
+            { label: 'TWITTER',  value: CONTACT.twitter,  color: '#ff2cd4', pos: [0, 4, 8],  url: '#' },
+          ].map((c, i) => (
+            <group key={i} position={c.pos}>
+              {/* Platform */}
+              <mesh position={[0, 1, 0]} castShadow>
+                <cylinderGeometry args={[1.8, 2.0, 0.3, 8]} />
+                <meshStandardMaterial color="#0a0c14" roughness={0.4} metalness={0.6} />
+              </mesh>
+              <mesh position={[0, 1.2, 0]}>
+                <cylinderGeometry args={[1.8, 1.8, 0.05, 8]} />
+                <meshStandardMaterial color={c.color} emissive={c.color} emissiveIntensity={1.2} />
+              </mesh>
+              {/* Hologram panel */}
+              <mesh position={[0, 4, 0]}>
+                <planeGeometry args={[3.4, 1.6]} />
+                <meshStandardMaterial color="#0a0c14" transparent opacity={0.55} side={THREE.DoubleSide} />
+              </mesh>
+              <mesh position={[0, 4, 0.01]}>
+                <planeGeometry args={[3.5, 0.05]} />
+                <meshStandardMaterial color={c.color} emissive={c.color} emissiveIntensity={2} />
+              </mesh>
+              <Text position={[0, 4.4, 0.02]} fontSize={0.32} color={c.color} anchorX="center" anchorY="middle">
+                {c.label}
+              </Text>
+              <Text position={[0, 3.7, 0.02]} fontSize={0.42} color="#fff" anchorX="center" anchorY="middle">
+                {c.value}
+              </Text>
+              <pointLight position={[0, 4, 0.5]} color={c.color} intensity={1.2} distance={6} />
+            </group>
+          ))}
+
+          {/* Central beacon — "Beam me a message" */}
+          <group position={[0, 0, 0]}>
+            <mesh position={[0, 2, 0]} castShadow>
+              <cylinderGeometry args={[1.2, 1.8, 4, 12]} />
+              <meshStandardMaterial color="#0a0c14" metalness={0.7} roughness={0.3} />
+            </mesh>
+            <mesh position={[0, 4.5, 0]}>
+              <icosahedronGeometry args={[0.7, 0]} />
+              <meshStandardMaterial color="#5fe8ff" emissive="#5fe8ff" emissiveIntensity={2} wireframe />
+            </mesh>
+            <mesh position={[0, 4.5, 0]}>
+              <icosahedronGeometry args={[0.4, 0]} />
+              <meshStandardMaterial color="#fff" emissive="#fff" emissiveIntensity={3} />
+            </mesh>
+            <pointLight position={[0, 4.5, 0]} color="#5fe8ff" intensity={2} distance={15} />
+            <Text position={[0, 6.5, 0]} fontSize={0.9} color="#5fe8ff" anchorX="center" anchorY="middle" outlineWidth={0.02} outlineColor="#000">
+              BEAM ME A MESSAGE
+            </Text>
+            <Text position={[0, 5.6, 0]} fontSize={0.32} color="#fff" anchorX="center" anchorY="middle">
+              {CONTACT.email}
+            </Text>
+          </group>
+
+          {/* Distant nebula sphere */}
+          <mesh position={[0, 0, -40]}>
+            <sphereGeometry args={[30, 32, 32]} />
+            <meshBasicMaterial color="#0a0612" side={THREE.BackSide} />
+          </mesh>
+
+          <Sparkles count={120} scale={[50, 30, 50]} size={3} speed={0.2} color="#a78bfa" />
+        </group>
+      );
+    }
+
+    /* =====================================================================
+       ZONE LIGHTING — adjusts based on current zone
+       ===================================================================== */
+
+    function ZoneLighting() {
+      const zone = useStore((s) => s.currentZone);
+      const lightRef = useRef();
+      const ambientRef = useRef();
+      const fogRef = useRef();
+      const { scene } = useThree();
+
+      const target = useMemo(() => {
+        switch (zone) {
+          case 'city':      return { sky: '#0a0612', fog: '#0a0612', amb: 0.25, dir: 0.4, col: '#ff2cd4' };
+          case 'mountains': return { sky: '#3a1a30', fog: '#3a1a30', amb: 0.55, dir: 0.6, col: '#ff8a3d' };
+          case 'racetrack': return { sky: '#0a0c14', fog: '#0a0c14', amb: 0.3,  dir: 0.8, col: '#ffd23f' };
+          case 'void':      return { sky: '#03040a', fog: '#03040a', amb: 0.35, dir: 0.4, col: '#5fe8ff' };
+          default:          return { sky: '#05060a', fog: '#05060a', amb: 0.4,  dir: 0.5, col: '#5fe8ff' };
+        }
+      }, [zone]);
+
+      useEffect(() => {
+        scene.background = new THREE.Color(target.sky);
+        scene.fog = new THREE.Fog(target.sky, 30, 180);
+      }, [target.sky]);
+
+      return (
+        <>
+          <ambientLight ref={ambientRef} intensity={target.amb} />
+          <directionalLight
+            ref={lightRef}
+            position={[50, 80, 30]}
+            intensity={target.dir}
+            color={target.col}
+            castShadow
+            shadow-mapSize-width={1024}
+            shadow-mapSize-height={1024}
+            shadow-camera-left={-50}
+            shadow-camera-right={50}
+            shadow-camera-top={50}
+            shadow-camera-bottom={-50}
+          />
+        </>
+      );
+    }
+
+    /* =====================================================================
+       CAR + CONTROLS + CHASE CAMERA
+       ===================================================================== */
+
+    function DrivingCar() {
+      const selectedCar = useStore((s) => s.selectedCar);
+      const setCarState = useStore((s) => s.setCarState);
+      const setZone = useStore((s) => s.setZone);
+      const carRef = useRef();
+      const bodyRef = useRef();
+
+      const phys = useRef({
+        pos: new THREE.Vector3(0, 0, -60),
+        vel: 0,
+        heading: Math.PI,
+        steer: 0,
+      });
+
+      useFrame((state, dt) => {
+        if (!carRef.current) return;
+        const ks = window.__keys || { forward: false, back: false, left: false, right: false, boost: false };
+        window.__keys = ks;
+        const p = phys.current;
+        const dts = Math.min(dt, 0.05);
+
+        // Steering
+        const targetSteer = (ks.left ? 1 : 0) + (ks.right ? -1 : 0);
+        p.steer += (targetSteer - p.steer) * Math.min(1, dts * 6);
+
+        // Throttle
+        const maxSpeed = ks.boost ? 48 : 26;
+        const accel = (ks.forward ? 1 : 0) * (ks.boost ? 28 : 16) * dts;
+        const brake = (ks.back ? 1 : 0) * 26 * dts;
+        p.vel += accel - brake;
+        // friction
+        p.vel *= Math.pow(0.96, dts * 60);
+        p.vel = Math.max(-8, Math.min(maxSpeed, p.vel));
+
+        // Steering rate scales with speed
+        const speedFactor = Math.min(1, Math.abs(p.vel) / 8);
+        p.heading += p.steer * dts * 2.2 * speedFactor * Math.sign(p.vel || 1);
+
+        // Move
+        const fx = Math.sin(p.heading);
+        const fz = Math.cos(p.heading);
+        p.pos.x += fx * p.vel * dts;
+        p.pos.z += fz * p.vel * dts;
+        p.pos.y = 0;
+
+        // World bounds
+        p.pos.x = Math.max(-180, Math.min(180, p.pos.x));
+        p.pos.z = Math.max(-180, Math.min(180, p.pos.z));
+
+        carRef.current.position.copy(p.pos);
+        carRef.current.rotation.y = p.heading;
+
+        if (bodyRef.current) {
+          const targetRoll = p.steer * 0.08 * speedFactor;
+          bodyRef.current.rotation.z += (targetRoll - bodyRef.current.rotation.z) * Math.min(1, dts * 6);
+          const targetPitch = -p.vel * 0.003;
+          bodyRef.current.rotation.x += (targetPitch - bodyRef.current.rotation.x) * Math.min(1, dts * 4);
+        }
+
+        // Push state
+        setCarState({
+          carPosition: [p.pos.x, p.pos.y, p.pos.z],
+          carRotation: p.heading,
+          carSpeed: Math.abs(p.vel) * 3.6,
+          boost: ks.boost && (ks.forward || p.vel > 1),
+          brake: ks.back && p.vel > 0.5,
+        });
+
+        // Zone detection
+        let nearest = null;
+        let nearestDist = Infinity;
+        for (const z of ZONES) {
+          const dx = p.pos.x - z.x;
+          const dz = p.pos.z - z.z;
+          const d = Math.sqrt(dx * dx + dz * dz);
+          if (d < nearestDist) {
+            nearestDist = d;
+            nearest = z;
+          }
+        }
+        if (nearest && nearestDist < 60) {
+          setZone(nearest.id, nearest.name, nearest.color);
+        }
+      });
+
+      if (!selectedCar) return null;
+      return (
+        <group ref={carRef}>
+          <group ref={bodyRef}>
+            <CarModel carId={selectedCar.id} />
+          </group>
+          {/* Headlight cones for visual */}
+          <HeadlightCone />
+        </group>
+      );
+    }
+
+    function HeadlightCone() {
+      const zone = useStore((s) => s.currentZone);
+      const intensity = zone === 'racetrack' ? 1.5 : zone === 'mountains' ? 1.2 : 0.8;
+      return (
+        <>
+          <spotLight position={[0.7, 0.6, 1.8]} target-position={[0.7, 0, 6]} angle={0.5} penumbra={0.5} intensity={intensity} distance={30} color="#fff5e0" castShadow={false} />
+          <spotLight position={[-0.7, 0.6, 1.8]} target-position={[-0.7, 0, 6]} angle={0.5} penumbra={0.5} intensity={intensity} distance={30} color="#fff5e0" castShadow={false} />
+        </>
+      );
+    }
+
+    function ChaseCamera() {
+      const { camera } = useThree();
+      const target = useRef(new THREE.Vector3(0, 6, -14));
+      const lookAt = useRef(new THREE.Vector3(0, 0, 0));
+      const boost = useStore((s) => s.boost);
+
+      useFrame((_, dt) => {
+        const pos = useStore.getState().carPosition;
+        const rot = useStore.getState().carRotation;
+        const off = useStore.getState().boost ? 16 : 12;
+
+        const tx = pos[0] - Math.sin(rot) * off;
+        const ty = 5 + (boost ? 0.5 : 0);
+        const tz = pos[2] - Math.cos(rot) * off;
+
+        target.current.lerp(new THREE.Vector3(tx, ty, tz), Math.min(1, dt * 4));
+        lookAt.current.lerp(new THREE.Vector3(pos[0], 1, pos[2]), Math.min(1, dt * 6));
+
+        camera.position.copy(target.current);
+        camera.lookAt(lookAt.current);
+      });
+
+      return null;
+    }
+
+    /* =====================================================================
+       SCENE — selector + driving
+       ===================================================================== */
+
+    function ShowroomScene({ onSelect }) {
+      const hovered = useStore((s) => s.hoveredCar);
+      const setHovered = useStore((s) => s.setHoveredCar);
+
+      return (
+        <>
+          <color attach="background" args={['#05060a']} />
+          <fog attach="fog" args={['#05060a', 25, 80]} />
+          <ambientLight intensity={0.15} />
+          {/* Spotlights on each car */}
+          {CARS.map((c, i) => {
+            const x = (i - 1.5) * 7;
+            return (
+              <group key={c.id} position={[x, 0, 0]}>
+                <spotLight position={[0, 8, 2]} target-position={[0, 0.8, 0]} angle={0.45} penumbra={0.6} intensity={2.5} color={c.body} castShadow />
+                <pointLight position={[0, 4, 3]} intensity={1.5} color={c.body} distance={10} />
+              </group>
+            );
+          })}
+          <Stars radius={120} depth={40} count={2000} factor={3} fade speed={0.5} />
+          <Suspense fallback={null}>
+            <Environment preset="city" background={false} />
+          </Suspense>
+
+          {/* Floor — reflective dark */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
+            <planeGeometry args={[80, 40]} />
+            <meshStandardMaterial color="#0a0c14" roughness={0.25} metalness={0.9} envMapIntensity={0.6} />
+          </mesh>
+          {/* Grid lines */}
+          {Array.from({ length: 14 }).map((_, i) => (
+            <mesh key={`gx-${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[(i - 7) * 5, 0.01, 0]}>
+              <planeGeometry args={[0.02, 40]} />
+              <meshStandardMaterial color="#1a2030" emissive="#1a2030" emissiveIntensity={0.5} />
+            </mesh>
+          ))}
+
+          {/* Pedestals + Cars */}
+          {CARS.map((c, i) => {
+            const x = (i - 1.5) * 7;
+            const isHovered = hovered === c.id;
+            return (
+              <group
+                key={c.id}
+                position={[x, 0, 0]}
+                onPointerOver={(e) => { e.stopPropagation(); setHovered(c.id); document.body.style.cursor = 'pointer'; }}
+                onPointerOut={() => { setHovered(null); document.body.style.cursor = 'default'; }}
+                onClick={(e) => { e.stopPropagation(); onSelect(c.id); }}
+              >
+                {/* Pedestal */}
+                <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
+                  <cylinderGeometry args={[1.6, 1.8, 1, 24]} />
+                  <meshStandardMaterial color="#0a0c14" roughness={0.3} metalness={0.7} />
+                </mesh>
+                <mesh position={[0, 1.02, 0]}>
+                  <cylinderGeometry args={[1.62, 1.62, 0.04, 24]} />
+                  <meshStandardMaterial color={c.body} emissive={c.body} emissiveIntensity={isHovered ? 1.4 : 0.6} />
+                </mesh>
+                {/* Car */}
+                <group position={[0, 1.6, 0]} scale={isHovered ? 1.06 : 1}>
+                  <CarModel carId={c.id} spinning={true} />
+                </group>
+                {/* Backlight name */}
+                <Text position={[0, 4.2, -2.4]} fontSize={0.5} color={c.body} anchorX="center" anchorY="middle" outlineWidth={0.02} outlineColor="#000">
+                  {c.name.toUpperCase()}
+                </Text>
+                <Text position={[0, 3.5, -2.4]} fontSize={0.22} color="#fff" anchorX="center" anchorY="middle">
+                  {c.tagline}
+                </Text>
+              </group>
+            );
+          })}
+        </>
+      );
+    }
+
+    function DrivingScene() {
+      const carPos = useStore((s) => s.carPosition);
+      const zone = useStore((s) => s.currentZone);
+
+      return (
+        <>
+          <ZoneLighting />
+          <Suspense fallback={null}>
+            <Environment preset={zone === 'mountains' ? 'sunset' : 'night'} background={false} />
+          </Suspense>
+
+          <GroundPlate />
+          <Road />
+
+          {/* Zone markers — visual hint at zone centers */}
+          {ZONES.map((z) => (
+            <group key={z.id} position={[z.x, 0.05, z.z]}>
+              <mesh rotation={[-Math.PI / 2, 0, 0]}>
+                <ringGeometry args={[14, 15.5, 64]} />
+                <meshStandardMaterial color={z.color} emissive={z.color} emissiveIntensity={0.5} />
+              </mesh>
+              <mesh position={[0, 0.3, 0]}>
+                <cylinderGeometry args={[0.4, 0.4, 0.6, 8]} />
+                <meshStandardMaterial color={z.color} emissive={z.color} emissiveIntensity={1.5} />
+              </mesh>
+            </group>
+          ))}
+
+          {/* Zones */}
+          {zone === 'city'      && <NeonCity />}
+          {zone === 'mountains' && <SunsetMountains />}
+          {zone === 'racetrack' && <Racetrack />}
+          {zone === 'void'      && <CosmicVoid />}
+
+          {/* Stars always visible — even in day */}
+          <Stars radius={300} depth={50} count={2500} factor={4} fade speed={0.3} />
+
+          <DrivingCar />
+          <ChaseCamera />
+        </>
+      );
+    }
+
+    /* =====================================================================
+       HUD COMPONENTS
+       ===================================================================== */
+
+    function ZoneTitle() {
+      const show = useStore((s) => s.showZoneTitle);
+      const text = useStore((s) => s.zoneTitleText);
+      const zone = useStore((s) => s.currentZone);
+      const zoneData = ZONES.find((z) => z.id === zone);
+
+      return (
+        <AnimatePresence>
+          {show && zoneData && (
+            <motion.div
+              key={text}
+              initial={{ opacity: 0, y: -20, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+              className="absolute left-1/2 -translate-x-1/2 top-24 pointer-events-none"
+            >
+              <div className="px-8 py-4 hud-panel scanline relative overflow-hidden">
+                <div className="absolute top-0 left-0 right-0 h-px" style={{ background: `linear-gradient(90deg, transparent, ${zoneData.color}, transparent)` }} />
+                <div className="mono text-[10px] tracking-[0.3em] mb-1" style={{ color: zoneData.color }}>
+                  ZONE · {String(ZONES.findIndex(z => z.id === zone) + 1).padStart(2, '0')}
+                </div>
+                <div className="display text-3xl md:text-5xl font-medium tracking-tight">{text}</div>
+                <div className="mono text-xs text-white/50 mt-1">{zoneData.sub}</div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      );
+    }
+
+    function Speedometer() {
+      const speed = useStore((s) => s.carSpeed);
+      const boost = useStore((s) => s.boost);
+      const maxAngle = 220;
+      const angle = -110 + (speed / 180) * maxAngle;
+      return (
+        <div className="absolute bottom-6 right-6 w-44 h-44">
+          <div className="hud-panel w-full h-full rounded-full p-3 relative">
+            {/* Tick marks */}
+            <svg className="absolute inset-2 w-[calc(100%-1rem)] h-[calc(100%-1rem)]" viewBox="0 0 100 100">
+              {Array.from({ length: 11 }).map((_, i) => {
+                const a = -110 + (i / 10) * 220;
+                const rad = (a * Math.PI) / 180;
+                const x1 = 50 + Math.cos(rad) * 40;
+                const y1 = 50 + Math.sin(rad) * 40;
+                const x2 = 50 + Math.cos(rad) * 44;
+                const y2 = 50 + Math.sin(rad) * 44;
+                return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={i > 7 ? '#ff3838' : '#5fe8ff'} strokeWidth={i % 5 === 0 ? 1.5 : 0.8} opacity={0.7} />;
+              })}
+            </svg>
+            <div className="absolute inset-0 flex items-end justify-center pb-2">
+              <div className="text-center">
+                <div className="display text-4xl font-medium tabular-nums" style={{ color: boost ? '#ff2cd4' : '#5fe8ff' }}>
+                  {Math.round(speed)}
+                </div>
+                <div className="mono text-[9px] text-white/40 tracking-widest">KM/H</div>
+              </div>
+            </div>
+            <div className="absolute inset-0 flex items-center justify-center" style={{ pointerEvents: 'none' }}>
+              <div
+                className="needle"
+                style={{
+                  width: 3, height: 50, background: boost ? '#ff2cd4' : '#5fe8ff',
+                  borderRadius: 2, marginTop: -36,
+                  transform: `rotate(${angle}deg)`,
+                  boxShadow: `0 0 12px ${boost ? '#ff2cd4' : '#5fe8ff'}`,
+                }}
+              />
+            </div>
+            <div className="absolute bottom-1 left-0 right-0 text-center">
+              <div className={`mono text-[9px] tracking-widest ${boost ? 'text-[#ff2cd4] animate-flicker' : 'text-white/30'}`}>
+                {boost ? 'BOOST' : 'CRUISE'}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function Minimap() {
+      const pos = useStore((s) => s.carPosition);
+      const rot = useStore((s) => s.carRotation);
+      const zone = useStore((s) => s.currentZone);
+      const setZone = useStore((s) => s.setZone);
+      const showMap = useStore((s) => s.showMap);
+      const toggleMap = useStore((s) => s.toggleMap);
+
+      const mapScale = 0.18;
+      const px = pos[0] * mapScale;
+      const pz = pos[2] * mapScale;
+
+      return (
+        <>
+          <div className="absolute top-6 right-6 w-32 h-32">
+            <div className="hud-panel w-full h-full rounded-lg p-2 relative overflow-hidden">
+              <div className="absolute top-1 left-2 mono text-[8px] text-white/40 tracking-widest">RADAR</div>
+              {/* Zones */}
+              {ZONES.map((z) => {
+                const zx = z.x * mapScale + 56;
+                const zz = z.z * mapScale + 56;
+                return (
+                  <div
+                    key={z.id}
+                    className="absolute"
+                    style={{
+                      left: `${(zx / 112) * 100}%`,
+                      top: `${(zz / 112) * 100}%`,
+                      transform: 'translate(-50%, -50%)',
+                    }}
+                  >
+                    <div className="w-1.5 h-1.5 rounded-full" style={{ background: z.color, boxShadow: `0 0 8px ${z.color}` }} />
+                  </div>
+                );
+              })}
+              {/* Roads cross */}
+              <div className="absolute top-1/2 left-0 right-0 h-px bg-white/10" />
+              <div className="absolute left-1/2 top-0 bottom-0 w-px bg-white/10" />
+              {/* Car dot */}
+              <div
+                className="absolute"
+                style={{
+                  left: `${(px / 112 + 0.5) * 100}%`,
+                  top: `${(pz / 112 + 0.5) * 100}%`,
+                  transform: `translate(-50%, -50%) rotate(${-rot * 180 / Math.PI}deg)`,
+                }}
+              >
+                <div className="w-0 h-0" style={{
+                  borderLeft: '4px solid transparent',
+                  borderRight: '4px solid transparent',
+                  borderBottom: '8px solid #5fe8ff',
+                  filter: 'drop-shadow(0 0 4px #5fe8ff)',
+                }} />
+              </div>
+              {/* Btn */}
+              <button
+                onClick={toggleMap}
+                className="absolute bottom-1 right-1 mono text-[8px] text-white/40 hover:text-white px-1"
+              >[M] MAP</button>
+            </div>
+          </div>
+
+          {/* Full map modal */}
+          <AnimatePresence>
+            {showMap && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="absolute inset-6 md:inset-16 flex items-center justify-center"
+              >
+                <div className="hud-panel rounded-2xl p-6 md:p-8 max-w-2xl w-full aspect-[2/1] relative">
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="display text-xl">ZONE MAP</div>
+                    <button onClick={toggleMap} className="mono text-xs text-white/50 hover:text-white">[ESC]</button>
+                  </div>
+                  <div className="relative w-full" style={{ paddingBottom: '50%' }}>
+                    <div className="absolute inset-0">
+                      {/* Roads */}
+                      <div className="absolute top-1/2 left-0 right-0 h-1 bg-white/10 -translate-y-1/2" />
+                      <div className="absolute left-1/2 top-0 bottom-0 w-1 bg-white/10 -translate-x-1/2" />
+                      {ZONES.map((z) => {
+                        const xPct = ((z.x + 130) / 260) * 100;
+                        const zPct = ((z.z + 130) / 260) * 100;
+                        return (
+                          <button
+                            key={z.id}
+                            onClick={() => { toggleMap(); setTimeout(() => {
+                              useStore.setState({ carPosition: [z.x, 0, z.z + 12], carRotation: Math.atan2(z.x, z.z) });
+                            }, 100); }}
+                            className="absolute -translate-x-1/2 -translate-y-1/2 group"
+                            style={{ left: `${xPct}%`, top: `${zPct}%` }}
+                          >
+                            <div className="flex flex-col items-center">
+                              <div className="w-3 h-3 rounded-full animate-pulseRing" style={{ background: z.color, boxShadow: `0 0 12px ${z.color}` }} />
+                              <div className="display text-xs mt-2 px-2 py-1 rounded bg-black/60 border border-white/10 group-hover:bg-black/90 whitespace-nowrap" style={{ color: z.color }}>
+                                {z.name}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                      {/* Player */}
+                      <div
+                        className="absolute -translate-x-1/2 -translate-y-1/2"
+                        style={{ left: `${((pos[0] + 130) / 260) * 100}%`, top: `${((pos[2] + 130) / 260) * 100}%` }}
+                      >
+                        <div className="w-2 h-2 rounded-full bg-[#5fe8ff]" style={{ boxShadow: '0 0 12px #5fe8ff' }} />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2 justify-center">
+                    {ZONES.map((z) => (
+                      <div key={z.id} className="flex items-center gap-2 mono text-[10px] text-white/50">
+                        <div className="w-2 h-2 rounded-full" style={{ background: z.color }} />
+                        {z.sub}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </>
+      );
+    }
+
+    function ProjectModal() {
+      const selected = useStore((s) => s.selectedProject);
+      const setProject = useStore((s) => s.setProject);
+      const zone = useStore((s) => s.currentZone);
+
+      // Auto-pick nearest project when in city zone
+      const carPos = useStore((s) => s.carPosition);
+      useEffect(() => {
+        if (zone !== 'city' || selected) return;
+        // Find nearest project building
+        let nearest = null;
+        let nd = Infinity;
+        PROJECTS.forEach((p, i) => {
+          const angle = (i / PROJECTS.length) * Math.PI * 2;
+          const r = 35 + (i % 3) * 8;
+          const x = Math.cos(angle) * r;
+          const z = -110 + Math.sin(angle) * r;
+          const dx = carPos[0] - x;
+          const dz = carPos[2] - z;
+          const d = Math.sqrt(dx * dx + dz * dz);
+          if (d < 10 && d < nd) { nearest = p; nd = d; }
+        });
+        if (nearest) setProject(nearest);
+      }, [carPos[0], carPos[2], zone, selected, setProject]);
+
+      return (
+        <AnimatePresence>
+          {selected && (
+            <motion.div
+              initial={{ opacity: 0, x: 30 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 30 }}
+              className="absolute top-1/2 right-6 -translate-y-1/2 max-w-sm w-[calc(100%-3rem)] md:w-96"
+            >
+              <div className="hud-panel rounded-2xl p-5 relative overflow-hidden">
+                <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#ff2cd4] to-transparent" />
+                <button onClick={() => setProject(null)} className="absolute top-3 right-3 mono text-[10px] text-white/40 hover:text-white">[X] CLOSE</button>
+                <div className="mono text-[10px] tracking-[0.25em] text-[#ff2cd4] mb-2">// PROJECT_0{PROJECTS.findIndex(p => p.id === selected.id) + 1}</div>
+                <div className="display text-2xl font-medium mb-1">{selected.name}</div>
+                <div className="mono text-xs text-white/50 mb-3">{selected.tech}</div>
+                <div className="text-sm text-white/80 leading-relaxed">{selected.desc}</div>
+                <div className="mt-4 flex gap-2">
+                  <div className="px-3 py-1.5 rounded mono text-[10px] border border-white/10 text-white/60">VIEW →</div>
+                  <div className="px-3 py-1.5 rounded mono text-[10px] border border-white/10 text-white/60">SOURCE</div>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      );
+    }
+
+    function SkipButton() {
+      return (
+        <div className="absolute top-6 left-6 flex gap-2">
+          <button
+            onClick={() => useStore.setState({ carPosition: [-110, 0, 12], carRotation: 0 })}
+            className="hud-panel rounded-full px-4 py-2 flex items-center gap-2 hover:bg-white/10 transition"
+          >
+            <span className="w-2 h-2 rounded-full bg-[#5fe8ff] animate-pulse" />
+            <span className="mono text-xs tracking-widest">SKIP TO CONTACT</span>
+          </button>
+          <button
+            onClick={() => { localStorage.removeItem('portfolio.car'); useStore.setState({ screen: 'selector', selectedCar: null }); }}
+            className="hud-panel rounded-full px-3 py-2 flex items-center gap-2 hover:bg-white/10 transition"
+            title="Change car"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M3 12h18M3 6h18M3 18h18" />
+            </svg>
+            <span className="mono text-xs tracking-widest hidden md:inline">CHANGE CAR</span>
+          </button>
+        </div>
+      );
+    }
+
+    function ControlsHint() {
+      const [show, setShow] = useState(true);
+      useEffect(() => {
+        const t = setTimeout(() => setShow(false), 6000);
+        return () => clearTimeout(t);
+      }, []);
+      return (
+        <AnimatePresence>
+          {show && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 10 }}
+              className="absolute bottom-6 left-6 max-w-xs"
+            >
+              <div className="hud-panel rounded-xl p-4">
+                <div className="mono text-[10px] text-white/40 tracking-widest mb-2">CONTROLS</div>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 mono text-[10px] text-white/70">
+                  <div>W A S D</div><div>drive</div>
+                  <div>SHIFT / SPACE</div><div>boost</div>
+                  <div>E</div><div>interact</div>
+                  <div>M</div><div>map</div>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      );
+    }
+
+    function Compass() {
+      const rot = useStore((s) => s.carRotation);
+      const zone = useStore((s) => s.currentZone);
+      const z = ZONES.find((zz) => zz.id === zone);
+      return (
+        <div className="absolute top-6 left-1/2 -translate-x-1/2 hud-panel rounded-full px-4 py-2 flex items-center gap-3">
+          <div className="mono text-[10px] text-white/40 tracking-widest">HDG</div>
+          <div className="display text-sm tabular-nums w-12 text-center">{(((rot * 180 / Math.PI) % 360 + 360) % 360).toFixed(0).padStart(3, '0')}°</div>
+          {z && (
+            <>
+              <div className="w-px h-3 bg-white/10" />
+              <div className="flex items-center gap-1.5">
+                <div className="w-1.5 h-1.5 rounded-full" style={{ background: z.color, boxShadow: `0 0 6px ${z.color}` }} />
+                <div className="mono text-[10px] text-white/60">{z.sub}</div>
+              </div>
+            </>
+          )}
+        </div>
+      );
+    }
+
+    /* =====================================================================
+       MOBILE TOUCH CONTROLS
+       ===================================================================== */
+
+    function TouchControls({ keys }) {
+      const joyRef = useRef();
+      const knobRef = useRef();
+      const handleTouch = (e) => {
+        e.preventDefault();
+        const rect = joyRef.current.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const touch = e.touches[0] || e.changedTouches[0];
+        let dx = touch.clientX - cx;
+        let dy = touch.clientY - cy;
+        const r = rect.width / 2 - 28;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > r) {
+          dx = (dx / dist) * r;
+          dy = (dy / dist) * r;
+        }
+        if (knobRef.current) {
+          knobRef.current.style.transform = `translate(${dx}px, ${dy}px)`;
+        }
+        // Update keys
+        const norm = Math.min(1, dist / r);
+        keys.current.forward = dy < -10;
+        keys.current.back = dy > 10;
+        keys.current.left = dx < -10;
+        keys.current.right = dx > 10;
+        // magnitude
+        keys.current.mag = norm;
+      };
+      const end = (e) => {
+        e.preventDefault();
+        if (knobRef.current) knobRef.current.style.transform = 'translate(0,0)';
+        keys.current.forward = false;
+        keys.current.back = false;
+        keys.current.left = false;
+        keys.current.right = false;
+      };
+
+      return (
+        <>
+          <div
+            ref={joyRef}
+            className="joystick"
+            onTouchStart={handleTouch}
+            onTouchMove={handleTouch}
+            onTouchEnd={end}
+            onTouchCancel={end}
+          >
+            <div ref={knobRef} className="knob" />
+          </div>
+          <button
+            className="action-btn"
+            style={{ bottom: '60px', right: '24px', background: 'rgba(255,56,56,0.18)', borderColor: 'rgba(255,56,56,0.4)' }}
+            onTouchStart={(e) => { e.preventDefault(); keys.current.boost = true; }}
+            onTouchEnd={(e) => { e.preventDefault(); keys.current.boost = false; }}
+          >
+            BOOST
+          </button>
+          <button
+            className="action-btn"
+            style={{ bottom: '140px', right: '24px' }}
+            onTouchStart={(e) => { e.preventDefault(); keys.current.interact = true; }}
+            onTouchEnd={(e) => { e.preventDefault(); keys.current.interact = false; }}
+          >
+            E
+          </button>
+          <button
+            className="action-btn"
+            style={{ bottom: '140px', right: '100px' }}
+            onTouchStart={(e) => { e.preventDefault(); useStore.getState().toggleMap(); }}
+          >
+            MAP
+          </button>
+          <button
+            className="action-btn"
+            style={{ bottom: '60px', right: '100px' }}
+            onTouchStart={(e) => { e.preventDefault(); useStore.getState().setProject(null); }}
+          >
+            ESC
+          </button>
+        </>
+      );
+    }
+
+    /* =====================================================================
+       CAR SELECTOR UI
+       ===================================================================== */
+
+    function SelectorOverlay({ onSelect, onClose }) {
+      const hovered = useStore((s) => s.hoveredCar);
+      const setHovered = useStore((s) => s.setHoveredCar);
+      const car = CARS.find((c) => c.id === hovered) || CARS[0];
+
+      return (
+        <div className="absolute inset-0 pointer-events-none">
+          {/* Top title */}
+          <div className="absolute top-8 left-0 right-0 text-center pointer-events-auto">
+            <div className="mono text-[10px] tracking-[0.4em] text-white/40 mb-2">SELECT YOUR RIDE</div>
+            <div className="display text-3xl md:text-5xl font-medium tracking-tight">CHOOSE A CAR</div>
+            <div className="display text-3xl md:text-5xl font-medium tracking-tight bg-gradient-to-r from-[#5fe8ff] via-[#a78bfa] to-[#ff2cd4] bg-clip-text text-transparent">
+              {car.name.toUpperCase()}
+            </div>
+            <div className="mono text-[10px] text-white/40 mt-2 tracking-widest">click a pedestal · WASD to drive</div>
+          </div>
+
+          {/* Bottom detail panel */}
+          <div className="absolute bottom-0 left-0 right-0 pointer-events-auto">
+            <div className="hud-panel border-t border-white/10 backdrop-blur-xl">
+              <div className="max-w-6xl mx-auto px-6 py-6 grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
+                {/* Car details */}
+                <div className="md:col-span-2">
+                  <div className="flex items-center gap-3 mb-2">
+                    <div className="w-2 h-2 rounded-full" style={{ background: car.body, boxShadow: `0 0 8px ${car.body}` }} />
+                    <div className="mono text-[10px] tracking-[0.25em] text-white/40">{car.tagline.toUpperCase()}</div>
+                  </div>
+                  <div className="display text-2xl font-medium mb-2">{car.name}</div>
+                  <p className="text-sm text-white/60 max-w-xl">{car.desc}</p>
+                  <div className="flex gap-3 mt-3 flex-wrap">
+                    <div className="px-3 py-1.5 rounded-full border border-white/10 mono text-[10px] text-white/50">vibe · {car.vibe}</div>
+                    {Object.entries(car.silhouette).filter(([k]) => ['length','width','height'].includes(k)).map(([k, v]) => (
+                      <div key={k} className="px-3 py-1.5 rounded-full border border-white/10 mono text-[10px] text-white/40">
+                        {k} · {v}m
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                {/* Select button */}
+                <div className="flex flex-col gap-3">
+                  <button
+                    onClick={() => onSelect(car.id)}
+                    className="group relative px-6 py-4 rounded-xl overflow-hidden border border-white/15"
+                    style={{ background: `linear-gradient(135deg, ${car.body}33, transparent)` }}
+                  >
+                    <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition" style={{ background: `linear-gradient(135deg, ${car.body}55, transparent)` }} />
+                    <div className="relative flex items-center justify-between">
+                      <div className="text-left">
+                        <div className="mono text-[9px] tracking-widest text-white/50">PRESS TO</div>
+                        <div className="display text-lg font-medium">SELECT {car.name.split(' ')[0].toUpperCase()}</div>
+                      </div>
+                      <div className="w-8 h-8 rounded-full border border-white/30 flex items-center justify-center group-hover:bg-white/10 transition">
+                        →
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    onClick={onClose}
+                    className="px-6 py-2 rounded-xl border border-white/10 mono text-[10px] text-white/40 hover:text-white/70 hover:border-white/20 transition"
+                  >
+                    [ESC] QUIT
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Car tabs */}
+          <div className="absolute top-1/2 -translate-y-1/2 left-6 hidden md:flex flex-col gap-2 pointer-events-auto">
+            {CARS.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => setHovered(c.id)}
+                className={`flex items-center gap-2 px-3 py-2 rounded-lg transition ${hovered === c.id ? 'bg-white/10 border border-white/20' : 'opacity-40 hover:opacity-80'}`}
+              >
+                <div className="w-3 h-3 rounded-sm" style={{ background: c.body }} />
+                <div className="mono text-[10px] tracking-widest">{c.name.split(' ')[0].toUpperCase()}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    /* =====================================================================
+       BOOT / LOADING SCREEN
+       ===================================================================== */
+
+    function BootProgress() {
+      const setLoading = useStore((s) => s.setLoading);
+      useEffect(() => {
+        let pct = 0;
+        const bar = document.getElementById('bootBar');
+        const pctEl = document.getElementById('bootPct');
+        const tick = setInterval(() => {
+          pct += Math.random() * 12 + 4;
+          if (pct >= 100) {
+            pct = 100;
+            clearInterval(tick);
+            if (bar) bar.style.transform = 'scaleX(1)';
+            if (pctEl) pctEl.textContent = '100%';
+            setTimeout(() => {
+              const boot = document.getElementById('boot');
+              if (boot) boot.classList.add('gone');
+              setLoading(false);
+            }, 500);
+          } else {
+            if (bar) bar.style.transform = `scaleX(${pct / 100})`;
+            if (pctEl) pctEl.textContent = `${Math.floor(pct)}%`;
+          }
+        }, 80);
+        return () => clearInterval(tick);
+      }, [setLoading]);
+      return null;
+    }
+
+    /* =====================================================================
+       MAIN APP
+       ===================================================================== */
+
+    function App() {
+      const screen = useStore((s) => s.screen);
+      const loading = useStore((s) => s.loading);
+      const resumeCar = useStore((s) => s.resumeCar);
+      const selectCar = useStore((s) => s.selectCar);
+      const { keys, touch, setTouch } = useInput();
+
+      // Bridge keys to global for car controller
+      useEffect(() => {
+        window.__keys = keys.current;
+      }, [keys]);
+
+      // Auto-resume last car for returning visitors
+      useEffect(() => {
+        const id = localStorage.getItem('portfolio.car');
+        if (id && CARS.find((c) => c.id === id)) {
+          resumeCar();
+        }
+      }, []);
+
+      // Key handlers for map toggle, project close
+      useEffect(() => {
+        const onKey = (e) => {
+          const k = e.key.toLowerCase();
+          if (k === 'm') useStore.getState().toggleMap();
+          if (k === 'escape' || k === 'x') useStore.getState().setProject(null);
+          if (k === 'e' && screen === 'driving') {
+            // Interact — try to open nearest project if in city
+            const s = useStore.getState();
+            if (s.currentZone === 'city') {
+              let nearest = null; let nd = Infinity;
+              PROJECTS.forEach((p, i) => {
+                const a = (i / PROJECTS.length) * Math.PI * 2;
+                const r = 35 + (i % 3) * 8;
+                const x = Math.cos(a) * r;
+                const z = -110 + Math.sin(a) * r;
+                const dx = s.carPosition[0] - x;
+                const dz = s.carPosition[2] - z;
+                const d = Math.sqrt(dx * dx + dz * dz);
+                if (d < 12 && d < nd) { nearest = p; nd = d; }
+              });
+              if (nearest) s.setProject(nearest);
+            }
+          }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, [screen]);
+
+      if (loading) {
+        return <BootProgress />;
+      }
+
+      return (
+        <>
+          <Canvas
+            shadows
+            camera={{ position: [0, 4.5, 24], fov: 50 }}
+            gl={{ antialias: true, powerPreference: 'high-performance' }}
+            dpr={[1, 2]}
+          >
+            <Suspense fallback={null}>
+              {screen === 'selector' ? (
+                <ShowroomScene onSelect={selectCar} />
+              ) : (
+                <DrivingScene />
+              )}
+            </Suspense>
+          </Canvas>
+
+          {/* HUD overlay */}
+          <div className={`hud ${screen === 'selector' ? 'hidden' : ''}`}>
+            <ZoneTitle />
+            <Speedometer />
+            <Minimap />
+            <Compass />
+            <SkipButton />
+            <ProjectModal />
+            <ControlsHint />
+          </div>
+
+          {/* Mobile touch controls (only on driving) */}
+          {screen === 'driving' && <TouchControls keys={keys} />}
+
+          {/* Selector UI */}
+          {screen === 'selector' && <SelectorOverlay onSelect={selectCar} onClose={() => {}} />}
+        </>
+      );
+    }
+
+    /* =====================================================================
+       MOUNT
+       ===================================================================== */
+
+    const root = createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
 </html>
