@@ -140,6 +140,15 @@
       opacity: 0.4;
     }
 
+    /* Noise/grain overlay */
+    #app::before {
+      content: ''; position: fixed; inset: 0; z-index: 999;
+      pointer-events: none;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      opacity: 0.035;
+      mix-blend-mode: overlay;
+    }
+
     /* Speedometer needle */
     .needle { transform-origin: 50% 100%; transition: transform 0.08s linear; }
 
@@ -1200,18 +1209,39 @@
             <Environment preset="city" background={false} />
           </Suspense>
 
-          {/* Floor — reflective dark */}
+          {/* Floor — reflective dark with metallic finish */}
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
             <planeGeometry args={[80, 40]} />
-            <meshStandardMaterial color="#0a0c14" roughness={0.25} metalness={0.9} envMapIntensity={0.6} />
+            <meshStandardMaterial color="#080a12" roughness={0.15} metalness={0.95} envMapIntensity={0.8} />
           </mesh>
-          {/* Grid lines */}
-          {Array.from({ length: 14 }).map((_, i) => (
-            <mesh key={`gx-${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[(i - 7) * 5, 0.01, 0]}>
-              <planeGeometry args={[0.02, 40]} />
-              <meshStandardMaterial color="#1a2030" emissive="#1a2030" emissiveIntensity={0.5} />
+          {/* Grid lines — X axis */}
+          {Array.from({ length: 17 }).map((_, i) => (
+            <mesh key={`gx-${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[(i - 8) * 5, 0.01, 0]}>
+              <planeGeometry args={[0.03, 40]} />
+              <meshStandardMaterial color="#1a2540" emissive="#1a2540" emissiveIntensity={0.6} transparent opacity={0.7} />
             </mesh>
           ))}
+          {/* Grid lines — Z axis */}
+          {Array.from({ length: 9 }).map((_, i) => (
+            <mesh key={`gz-${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, (i - 4) * 5]}>
+              <planeGeometry args={[80, 0.03]} />
+              <meshStandardMaterial color="#1a2540" emissive="#1a2540" emissiveIntensity={0.6} transparent opacity={0.7} />
+            </mesh>
+          ))}
+          {/* Floor glow ring under each pedestal */}
+          {CARS.map((c, i) => {
+            const x = (i - 1.5) * 7;
+            return (
+              <mesh key={`glow-${c.id}`} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.02, 0]}>
+                <ringGeometry args={[1.8, 2.6, 32]} />
+                <meshBasicMaterial color={c.body} transparent opacity={0.12} />
+              </mesh>
+            );
+          })}
+          {/* Ambient floating particles */}
+          <Suspense fallback={null}>
+            <Sparkles count={80} scale={[40, 10, 20]} size={1.5} speed={0.3} color="#5fe8ff" />
+          </Suspense>
 
           {/* Pedestals + Cars */}
           {CARS.map((c, i) => {
@@ -1837,6 +1867,29 @@
       const hovered = useStore((s) => s.hoveredCar);
       const setHovered = useStore((s) => s.setHoveredCar);
       const car = CARS.find((c) => c.id === hovered) || CARS[0];
+      const idx = CARS.findIndex((c) => c.id === hovered);
+
+      // Keyboard navigation
+      useEffect(() => {
+        const handler = (e) => {
+          if (e.key === 'ArrowRight' || e.key === 'd') {
+            const next = (idx + 1) % CARS.length;
+            setHovered(CARS[next].id);
+          } else if (e.key === 'ArrowLeft' || e.key === 'a') {
+            const prev = (idx - 1 + CARS.length) % CARS.length;
+            setHovered(CARS[prev].id);
+          } else if (e.key === 'Enter') {
+            onSelect(car.id);
+          } else if (e.key === 'Escape') {
+            onClose();
+          }
+        };
+        window.addEventListener('keydown', handler);
+        return () => window.removeEventListener('keydown', handler);
+      }, [idx, car.id]);
+
+      const goNext = () => setHovered(CARS[(idx + 1) % CARS.length].id);
+      const goPrev = () => setHovered(CARS[(idx - 1 + CARS.length) % CARS.length].id);
 
       return (
         <div className="absolute inset-0 pointer-events-none">
@@ -1847,7 +1900,39 @@
             <div className="display text-3xl md:text-5xl font-medium tracking-tight bg-gradient-to-r from-[#5fe8ff] via-[#a78bfa] to-[#ff2cd4] bg-clip-text text-transparent">
               {car.name.toUpperCase()}
             </div>
-            <div className="mono text-[10px] text-white/40 mt-2 tracking-widest">click a pedestal · WASD to drive</div>
+            <div className="mono text-[10px] text-white/40 mt-2 tracking-widest">← → SELECT · ENTER TO DRIVE</div>
+          </div>
+
+          {/* Left arrow */}
+          <button
+            onClick={goPrev}
+            className="absolute left-4 md:left-8 top-1/2 -translate-y-1/2 pointer-events-auto w-14 h-14 rounded-full border border-white/20 flex items-center justify-center hover:bg-white/10 hover:border-white/40 transition group"
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-white/60 group-hover:text-white transition">
+              <path d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+
+          {/* Right arrow */}
+          <button
+            onClick={goNext}
+            className="absolute right-4 md:right-8 top-1/2 -translate-y-1/2 pointer-events-auto w-14 h-14 rounded-full border border-white/20 flex items-center justify-center hover:bg-white/10 hover:border-white/40 transition group"
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-white/60 group-hover:text-white transition">
+              <path d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+
+          {/* Car dots indicator */}
+          <div className="absolute bottom-40 left-0 right-0 flex justify-center gap-3 pointer-events-auto">
+            {CARS.map((c, i) => (
+              <button
+                key={c.id}
+                onClick={() => setHovered(c.id)}
+                className={`w-2.5 h-2.5 rounded-full transition-all duration-300 ${hovered === c.id ? 'scale-125' : 'opacity-40 hover:opacity-70'}`}
+                style={{ background: c.body, boxShadow: hovered === c.id ? `0 0 12px ${c.body}` : 'none' }}
+              />
+            ))}
           </div>
 
           {/* Bottom detail panel */}
@@ -1900,7 +1985,7 @@
             </div>
           </div>
 
-          {/* Car tabs */}
+          {/* Car tabs (side) */}
           <div className="absolute top-1/2 -translate-y-1/2 left-6 hidden md:flex flex-col gap-2 pointer-events-auto">
             {CARS.map((c) => (
               <button
@@ -2023,17 +2108,21 @@
             </Suspense>
           </Canvas>
 
-          {/* HUD overlay */}
-          <div className="hud">
-            <ZoneTitle />
-            <Speedometer />
-            <Minimap />
-            <Compass />
-            <SkipButton />
-            <ProjectModal />
-            <ContactForm />
-            <ControlsHint />
-          </div>
+          {/* Navigation buttons — always visible */}
+          <SkipButton />
+
+          {/* HUD overlay — driving only */}
+          {screen === 'driving' && (
+            <div className="hud">
+              <ZoneTitle />
+              <Speedometer />
+              <Minimap />
+              <Compass />
+              <ProjectModal />
+              <ContactForm />
+              <ControlsHint />
+            </div>
+          )}
 
           {/* Mobile touch controls (only on driving) */}
           {screen === 'driving' && <TouchControls keys={keys} />}
