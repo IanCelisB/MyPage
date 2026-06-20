@@ -1048,7 +1048,7 @@
       const phys = useRef({
         pos: new THREE.Vector3(0, 0, -60),
         vel: 0,
-        heading: Math.PI,
+        heading: 0,
         steer: 0,
       });
 
@@ -1063,20 +1063,20 @@
         const targetSteer = (ks.left ? 1 : 0) + (ks.right ? -1 : 0);
         p.steer += (targetSteer - p.steer) * Math.min(1, dts * 6);
 
-        // Throttle
-        const maxSpeed = ks.boost ? 48 : 26;
-        const accel = (ks.forward ? 1 : 0) * (ks.boost ? 28 : 16) * dts;
-        const brake = (ks.back ? 1 : 0) * 26 * dts;
+        // Throttle — faster acceleration and higher top speed
+        const maxSpeed = ks.boost ? 80 : 50;
+        const accel = (ks.forward ? 1 : 0) * (ks.boost ? 60 : 35) * dts;
+        const brake = (ks.back ? 1 : 0) * 40 * dts;
         p.vel += accel - brake;
         // friction
         p.vel *= Math.pow(0.96, dts * 60);
-        p.vel = Math.max(-8, Math.min(maxSpeed, p.vel));
+        p.vel = Math.max(-12, Math.min(maxSpeed, p.vel));
 
         // Steering rate scales with speed
         const speedFactor = Math.min(1, Math.abs(p.vel) / 8);
         p.heading += p.steer * dts * 2.2 * speedFactor * Math.sign(p.vel || 1);
 
-        // Move
+        // Move — forward = +Z (car model faces -Z by default, so +Z is forward for us)
         const fx = Math.sin(p.heading);
         const fz = Math.cos(p.heading);
         p.pos.x += fx * p.vel * dts;
@@ -1088,7 +1088,8 @@
         p.pos.z = Math.max(-180, Math.min(180, p.pos.z));
 
         carRef.current.position.copy(p.pos);
-        carRef.current.rotation.y = p.heading;
+        // Car model faces -Z by default, rotate PI to face +Z (forward direction)
+        carRef.current.rotation.y = p.heading + Math.PI;
 
         if (bodyRef.current) {
           const targetRoll = p.steer * 0.08 * speedFactor;
