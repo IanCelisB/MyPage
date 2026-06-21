@@ -819,36 +819,46 @@
     }
 
     function SunsetMountains() {
-      // Precompute mountain positions/heights once so they don't re-randomize on every render
-      const mountains = useMemo(() =>
-        Array.from({ length: 16 }).map((_, i) => {
+      // Precompute mountain positions/heights once so they don't re-randomize on every render.
+      // Skip mountains whose angle falls in the road corridor (within ~30° of the X axis),
+      // otherwise the mountain ring would intersect the road that runs along +X/-X.
+      const mountains = useMemo(() => {
+        const result = [];
+        for (let i = 0; i < 16; i++) {
           const a = (i / 16) * Math.PI * 2;
+          if (Math.abs(Math.cos(a)) > 0.85) continue;
           const r = 60 + (i % 3) * 6;
           const h = 18 + Math.random() * 22;
-          return { a, r, h, key: i };
-        }),
-        []
-      );
+          result.push({ a, r, h, key: i });
+        }
+        return result;
+      }, []);
 
       return (
         <group position={[110, 0, 0]}>
-          {/* Sun */}
+          {/* Sun core */}
           <mesh position={[0, 30, -40]}>
             <sphereGeometry args={[8, 32, 32]} />
             <meshBasicMaterial color="#ffd28a" />
           </mesh>
+          {/* Sun halo — inner */}
           <mesh position={[0, 30, -39]}>
-            <sphereGeometry args={[9, 32, 32]} />
-            <meshStandardMaterial color="#ff6f00" transparent opacity={0.25} />
+            <sphereGeometry args={[14, 32, 32]} />
+            <meshBasicMaterial color="#ff6f00" transparent opacity={0.4} depthWrite={false} />
+          </mesh>
+          {/* Sun halo — outer (softer, larger) */}
+          <mesh position={[0, 30, -38.5]}>
+            <sphereGeometry args={[20, 32, 32]} />
+            <meshBasicMaterial color="#ff6f00" transparent opacity={0.18} depthWrite={false} />
           </mesh>
 
-          {/* Grass ring under the mountains (Cinematic Warm palette) */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]} receiveShadow>
-            <ringGeometry args={[15, 100, 64]} />
+          {/* Grass ring under the mountains (Cinematic Warm palette, above road surface) */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.1, 0]} receiveShadow>
+            <ringGeometry args={[20, 100, 64]} />
             <meshStandardMaterial color="#3d4f2f" roughness={0.95} />
           </mesh>
 
-          {/* Mountain ring (static heights, brown base + highlight) */}
+          {/* Mountain ring (static heights, brown base + highlight, gap on the road axis) */}
           {mountains.map((m) => (
             <mesh key={m.key} position={[Math.cos(m.a) * m.r, m.h / 2, Math.sin(m.a) * m.r]} castShadow>
               <coneGeometry args={[12 + (m.key % 4) * 2, m.h, 6]} />
@@ -856,8 +866,9 @@
             </mesh>
           ))}
 
-          {/* === BILLBOARD — faces the road (player approaches from -Z) === */}
-          <group position={[0, 0, -8]} rotation={[0, 0, 0]}>
+          {/* === BILLBOARD — faces the road (player approaches from -X along the X axis) === */}
+          {/* Lowered 4 units on Y so it sits at eye-level for the driver; pulled closer to the road (z=-5). */}
+          <group position={[0, -4, -5]} rotation={[0, 0, 0]}>
             {/* Billboard support pole */}
             <mesh position={[0, 5, 0]} castShadow>
               <cylinderGeometry args={[0.15, 0.2, 10, 6]} />
