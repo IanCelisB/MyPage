@@ -225,7 +225,7 @@
   <script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
 
   <script type="text/babel" data-type="module" data-presets="react">
-    import React, { useState, useRef, useEffect, useMemo, Suspense } from 'react';
+    import React, { useState, useReducer, useRef, useEffect, useMemo, Suspense } from 'react';
     import { createRoot } from 'react-dom/client';
     import * as THREE from 'three';
     import { Canvas, useFrame, useThree } from '@react-three/fiber';
@@ -1715,25 +1715,153 @@
       );
     }
 
+    const WEB3FORMS_ACCESS_KEY = '4dfef93e-8ff6-422b-b46e-c11ac0feea7b';
+
+    function validate(values) {
+      const errors = {};
+      const name = (values.name || '').trim();
+      const email = (values.email || '').trim();
+      const message = (values.message || '').trim();
+
+      if (name.length < 2 || name.length > 100) {
+        errors.name = 'Name must be 2-100 characters.';
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        errors.email = 'Enter a valid email address.';
+      }
+      if (message.length < 10 || message.length > 5000) {
+        errors.message = 'Message must be 10-5000 characters.';
+      }
+      return errors;
+    }
+
+    async function submitToWeb3Forms(values, signal) {
+      try {
+        const res = await fetch('https://api.web3forms.com/submit', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: JSON.stringify({
+            access_key: WEB3FORMS_ACCESS_KEY,
+            name: values.name,
+            email: values.email,
+            message: values.message,
+            subject: `Portfolio contact from ${values.name}`,
+            from_name: 'MyPage Portfolio',
+            botcheck: '',
+          }),
+          signal,
+        });
+
+        if (!res.ok) {
+          return { ok: false, message: 'transmission failed, try again' };
+        }
+
+        const data = await res.json();
+        if (data && data.success) {
+          return { ok: true };
+        }
+        return { ok: false, message: (data && data.message) || 'transmission failed, try again' };
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          return { ok: false, message: 'transmission timed out, try again' };
+        }
+        return { ok: false, message: 'transmission failed, try again' };
+      }
+    }
+
+    const contactReducer = (state, action) => {
+      switch (action.type) {
+        case 'SET_FIELD':
+          return {
+            ...state,
+            values: { ...state.values, [action.field]: action.value },
+            errors: { ...state.errors, [action.field]: undefined },
+            errorMessage: null,
+          };
+        case 'SUBMIT_START':
+          return { ...state, status: 'submitting', errors: {}, errorMessage: null };
+        case 'SUBMIT_SUCCESS':
+          return {
+            ...state,
+            status: 'success',
+            values: { name: '', email: '', message: '' },
+            errors: {},
+            errorMessage: null,
+          };
+        case 'SUBMIT_ERROR':
+          return {
+            ...state,
+            status: 'error',
+            errors: action.errors || {},
+            errorMessage: action.errorMessage || 'transmission failed, try again',
+          };
+        case 'RESET':
+          return {
+            status: 'idle',
+            values: { name: '', email: '', message: '' },
+            errors: {},
+            errorMessage: null,
+          };
+        default:
+          return state;
+      }
+    };
+
     function ContactForm() {
       const zone = useStore((s) => s.currentZone);
-      const [name, setName] = useState('');
-      const [email, setEmail] = useState('');
-      const [message, setMessage] = useState('');
-      const [sent, setSent] = useState(false);
+      const [honeypot, setHoneypot] = useState('');
+      const [state, dispatch] = useReducer(contactReducer, {
+        status: 'idle',
+        values: { name: '', email: '', message: '' },
+        errors: {},
+        errorMessage: null,
+      });
 
-      const handleSubmit = (e) => {
+      const handleSubmit = async (e) => {
         e.preventDefault();
-        setSent(true);
-        setTimeout(() => {
-          setSent(false);
-          setName('');
-          setEmail('');
-          setMessage('');
-        }, 3500);
+        if (state.status === 'submitting') return;
+
+        // Honeypot: silently fake success without sending the request.
+        if (honeypot.length > 0) {
+          dispatch({ type: 'SUBMIT_SUCCESS' });
+          setTimeout(() => dispatch({ type: 'RESET' }), 3500);
+          return;
+        }
+
+        const errors = validate(state.values);
+        if (Object.keys(errors).length > 0) {
+          dispatch({ type: 'SUBMIT_ERROR', errors, errorMessage: null });
+          return;
+        }
+
+        dispatch({ type: 'SUBMIT_START' });
+
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+        try {
+          const result = await submitToWeb3Forms(state.values, controller.signal);
+          clearTimeout(timeoutId);
+          if (result.ok) {
+            dispatch({ type: 'SUBMIT_SUCCESS' });
+            setTimeout(() => dispatch({ type: 'RESET' }), 3500);
+          } else {
+            dispatch({ type: 'SUBMIT_ERROR', errors: {}, errorMessage: result.message });
+          }
+        } catch (err) {
+          clearTimeout(timeoutId);
+          dispatch({ type: 'SUBMIT_ERROR', errors: {}, errorMessage: 'transmission failed, try again' });
+        }
       };
 
       if (zone !== 'void') return null;
+
+      const { status, values, errors, errorMessage } = state;
+      const isSubmitting = status === 'submitting';
+      const isSuccess = status === 'success';
 
       return (
         <AnimatePresence>
@@ -1749,51 +1877,78 @@
               <div className="absolute -top-20 -right-20 w-40 h-40 rounded-full bg-[#5fe8ff] opacity-10 blur-3xl" />
               <div className="absolute -bottom-20 -left-20 w-40 h-40 rounded-full bg-[#a78bfa] opacity-10 blur-3xl" />
 
-              {!sent ? (
+              {status === 'error' && errorMessage && (
+                <div
+                  role="alert"
+                  aria-live="polite"
+                  className="mb-4 px-3 py-2 rounded-lg border border-red-400/40 bg-red-400/10 text-red-400 text-xs mono tracking-wide"
+                >
+                  {errorMessage}
+                </div>
+              )}
+
+              {!isSuccess ? (
                 <>
                   <div className="mono text-[10px] tracking-[0.3em] text-[#5fe8ff] mb-2">// CHANNEL_OPEN</div>
                   <h2 className="display text-2xl md:text-3xl font-medium mb-1">Beam me a message</h2>
                   <p className="text-sm text-white/50 mb-5">Send a signal — I'll respond within 24h.</p>
 
-                  <form onSubmit={handleSubmit} className="space-y-3">
+                  <form onSubmit={handleSubmit} className="space-y-3" noValidate>
+                    <input
+                      type="text"
+                      name="botcheck"
+                      value={honeypot}
+                      onChange={(e) => setHoneypot(e.target.value)}
+                      tabIndex={-1}
+                      autoComplete="off"
+                      aria-hidden="true"
+                      className="hidden"
+                    />
+
                     <div>
                       <label className="mono text-[10px] text-white/40 tracking-widest block mb-1.5">NAME</label>
                       <input
                         type="text"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        required
+                        value={values.name}
+                        onChange={(e) => dispatch({ type: 'SET_FIELD', field: 'name', value: e.target.value })}
+                        disabled={isSubmitting}
                         placeholder="Your name"
-                        className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#5fe8ff] transition"
+                        className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#5fe8ff] transition disabled:opacity-50"
                       />
+                      {errors.name && <p className="text-red-400 text-xs mt-1 mono">{errors.name}</p>}
                     </div>
                     <div>
                       <label className="mono text-[10px] text-white/40 tracking-widest block mb-1.5">EMAIL</label>
                       <input
                         type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        required
+                        value={values.email}
+                        onChange={(e) => dispatch({ type: 'SET_FIELD', field: 'email', value: e.target.value })}
+                        disabled={isSubmitting}
                         placeholder="you@domain.com"
-                        className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#5fe8ff] transition"
+                        className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#5fe8ff] transition disabled:opacity-50"
                       />
+                      {errors.email && <p className="text-red-400 text-xs mt-1 mono">{errors.email}</p>}
                     </div>
                     <div>
                       <label className="mono text-[10px] text-white/40 tracking-widest block mb-1.5">MESSAGE</label>
                       <textarea
-                        value={message}
-                        onChange={(e) => setMessage(e.target.value)}
-                        required
+                        value={values.message}
+                        onChange={(e) => dispatch({ type: 'SET_FIELD', field: 'message', value: e.target.value })}
+                        disabled={isSubmitting}
                         rows={4}
                         placeholder="Tell me about your project, opportunity, or just say hi..."
-                        className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#5fe8ff] transition resize-none"
+                        className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#5fe8ff] transition resize-none disabled:opacity-50"
                       />
+                      {errors.message && <p className="text-red-400 text-xs mt-1 mono">{errors.message}</p>}
                     </div>
                     <button
                       type="submit"
-                      className="w-full mt-4 px-5 py-3 rounded-lg border border-[#5fe8ff]/40 bg-gradient-to-r from-[#5fe8ff]/15 to-[#a78bfa]/15 hover:from-[#5fe8ff]/25 hover:to-[#a78bfa]/25 transition group"
+                      disabled={isSubmitting}
+                      className="w-full mt-4 px-5 py-3 rounded-lg border border-[#5fe8ff]/40 bg-gradient-to-r from-[#5fe8ff]/15 to-[#a78bfa]/15 hover:from-[#5fe8ff]/25 hover:to-[#a78bfa]/25 transition group disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                      <span className="mono text-xs tracking-widest text-[#5fe8ff] group-hover:text-white transition">TRANSMIT_MESSAGE →</span>
+                      <span className="mono text-xs tracking-widest text-[#5fe8ff] group-hover:text-white transition">
+                        {isSubmitting ? 'TRANSMITTING...' : 'TRANSMIT_MESSAGE →'}
+                      </span>
                     </button>
                   </form>
 
