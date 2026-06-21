@@ -864,8 +864,19 @@
         });
       }, [rockColor, rockNormal, rockRough, rockAO]);
 
-      // Mountain geometries with FBM vertex displacement — silueta rocosa en vez de cono perfecto
+      // Mountain geometries — clean cones. Real PBR textures do the heavy lifting for surface detail;
+      // vertex displacement + flatShading was creating faceted artifacts on the cone UVs.
       const mountainGeometries = useMemo(() => {
+        const map = {};
+        mountains.forEach((m) => {
+          const baseR = 12 + (m.key % 4) * 2;
+          map[m.key] = new THREE.ConeGeometry(baseR, m.h, 16);
+        });
+        return map;
+      }, [mountains]);
+
+      // Grass geometry — ring with subtle FBM displacement on top vertices so the normal map has surface to bite into
+      const grassGeometry = useMemo(() => {
         const hash = (x, y) => {
           const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
           return n - Math.floor(n);
@@ -879,40 +890,26 @@
           const c2 = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
           return a * (1 - u) * (1 - v) + b * u * (1 - v) + c2 * (1 - u) * v + d * u * v;
         };
-        const fbm = (x, y) => {
+        const fbm2 = (x, y) => {
           let total = 0, amp = 1, freq = 1, max = 0;
-          for (let i = 0; i < 4; i++) {
+          for (let i = 0; i < 3; i++) {
             total += smooth(x * freq, y * freq) * amp;
             max += amp; amp *= 0.5; freq *= 2;
           }
           return total / max;
         };
-        const map = {};
-        mountains.forEach((m) => {
-          const baseR = 12 + (m.key % 4) * 2;
-          const geom = new THREE.ConeGeometry(baseR, m.h, 16);
-          const pos = geom.attributes.position;
-          for (let i = 0; i < pos.count; i++) {
-            const x = pos.getX(i);
-            const y = pos.getY(i);
-            const z = pos.getZ(i);
-            const yNorm = (y + m.h / 2) / m.h;
-            if (yNorm > 0.96 || yNorm < 0.04) continue;
-            const n = fbm(x * 0.35 + m.key * 7, z * 0.35 + m.key * 13);
-            const r = Math.sqrt(x * x + z * z);
-            if (r < 0.01) continue;
-            const radial = (n - 0.5) * baseR * 0.6;
-            const factor = 1 + radial / r;
-            pos.setX(i, x * factor);
-            pos.setZ(i, z * factor);
-            const yNudge = (fbm(x * 0.5 + m.key * 17, z * 0.5 + m.key * 19) - 0.5) * m.h * 0.08;
-            pos.setY(i, y + yNudge);
-          }
-          geom.computeVertexNormals();
-          map[m.key] = geom;
-        });
-        return map;
-      }, [mountains]);
+        const geom = new THREE.RingGeometry(30, 100, 96, 1, Math.PI + Math.PI / 6, Math.PI * 2 - Math.PI / 3);
+        const pos = geom.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const z = pos.getZ(i);
+          // Displace in Z (becomes Y after the -PI/2 rotation) — subtle bumps for grass
+          const n = fbm2(x * 0.12, z * 0.12);
+          pos.setZ(i, z + (n - 0.5) * 1.2);
+        }
+        geom.computeVertexNormals();
+        return geom;
+      }, []);
 
       return (
         <group position={[110, 0, 0]}>
