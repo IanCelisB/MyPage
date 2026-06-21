@@ -230,7 +230,7 @@
     import * as THREE from 'three';
     import { Canvas, useFrame, useThree } from '@react-three/fiber';
     import {
-      Environment, Stars, Text, Html, Sparkles, useGLTF
+      Environment, Stars, Text, Html, Sparkles, useGLTF, useTexture
     } from '@react-three/drei';
     import { create } from 'zustand';
     import { motion, AnimatePresence } from 'framer-motion';
@@ -834,104 +834,35 @@
         return result;
       }, []);
 
-      // Procedural grass texture (FBM noise, tileable) — multi-scale variation with dirt patches
-      const grassTexture = useMemo(() => {
-        const c = document.createElement('canvas');
-        c.width = c.height = 512;
-        const ctx = c.getContext('2d');
-        const img = ctx.createImageData(512, 512);
-        const hash = (x, y) => {
-          const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-          return n - Math.floor(n);
-        };
-        const smooth = (x, y) => {
-          const ix = Math.floor(x), iy = Math.floor(y);
-          const fx = x - ix, fy = y - iy;
-          const u = fx * fx * (3 - 2 * fx);
-          const v = fy * fy * (3 - 2 * fy);
-          const a = hash(ix, iy), b = hash(ix + 1, iy);
-          const c2 = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
-          return a * (1 - u) * (1 - v) + b * u * (1 - v) + c2 * (1 - u) * v + d * u * v;
-        };
-        const fbm = (x, y) => {
-          let total = 0, amp = 1, freq = 1, max = 0;
-          for (let i = 0; i < 5; i++) {
-            total += smooth(x * freq, y * freq) * amp;
-            max += amp; amp *= 0.5; freq *= 2;
-          }
-          return total / max;
-        };
-        for (let y = 0; y < 512; y++) {
-          for (let x = 0; x < 512; x++) {
-            const n = fbm(x / 48, y / 48);
-            const grain = (hash(x, y) - 0.5) * 18;
-            let r, g, b;
-            if (n < 0.35)      { r = 32; g = 52; b = 28; }
-            else if (n < 0.6)  { r = 58; g = 78; b = 40; }
-            else if (n < 0.85) { r = 92; g = 122; b = 58; }
-            else               { r = 108; g = 88; b = 52; }
-            const idx = (y * 512 + x) * 4;
-            img.data[idx] = Math.max(0, Math.min(255, r + grain));
-            img.data[idx + 1] = Math.max(0, Math.min(255, g + grain));
-            img.data[idx + 2] = Math.max(0, Math.min(255, b + grain));
-            img.data[idx + 3] = 255;
-          }
-        }
-        ctx.putImageData(img, 0, 0);
-        const t = new THREE.CanvasTexture(c);
-        t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.repeat.set(12, 12);
-        return t;
-      }, []);
+      // Real PBR grass textures (ambientCG Grass001 — Color + NormalGL + Roughness + AO)
+      const [grassColor, grassNormal, grassRough, grassAO] = useTexture([
+        '/textures/grass/Grass001_1K-PNG_Color.png',
+        '/textures/grass/Grass001_1K-PNG_NormalGL.png',
+        '/textures/grass/Grass001_1K-PNG_Roughness.png',
+        '/textures/grass/Grass001_1K-PNG_AmbientOcclusion.png',
+      ]);
+      useEffect(() => {
+        grassColor.colorSpace = THREE.SRGBColorSpace;
+        [grassColor, grassNormal, grassRough, grassAO].forEach((t) => {
+          t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          t.repeat.set(12, 12);
+        });
+      }, [grassColor, grassNormal, grassRough, grassAO]);
 
-      // Procedural rock texture (FBM noise, tileable) — crevices + highlights for rocky look
-      const rockTexture = useMemo(() => {
-        const c = document.createElement('canvas');
-        c.width = c.height = 512;
-        const ctx = c.getContext('2d');
-        const img = ctx.createImageData(512, 512);
-        const hash = (x, y) => {
-          const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-          return n - Math.floor(n);
-        };
-        const smooth = (x, y) => {
-          const ix = Math.floor(x), iy = Math.floor(y);
-          const fx = x - ix, fy = y - iy;
-          const u = fx * fx * (3 - 2 * fx);
-          const v = fy * fy * (3 - 2 * fy);
-          const a = hash(ix, iy), b = hash(ix + 1, iy);
-          const c2 = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
-          return a * (1 - u) * (1 - v) + b * u * (1 - v) + c2 * (1 - u) * v + d * u * v;
-        };
-        const fbm = (x, y) => {
-          let total = 0, amp = 1, freq = 1, max = 0;
-          for (let i = 0; i < 5; i++) {
-            total += smooth(x * freq, y * freq) * amp;
-            max += amp; amp *= 0.5; freq *= 2;
-          }
-          return total / max;
-        };
-        for (let y = 0; y < 512; y++) {
-          for (let x = 0; x < 512; x++) {
-            const n = fbm(x / 56, y / 56);
-            const grain = (hash(x, y) - 0.5) * 20;
-            let r, g, b;
-            if (n < 0.4)       { r = 48; g = 32; b = 18; }
-            else if (n < 0.75)  { r = 107; g = 68; b = 35; }
-            else               { r = 144; g = 112; b = 72; }
-            const idx = (y * 512 + x) * 4;
-            img.data[idx] = Math.max(0, Math.min(255, r + grain));
-            img.data[idx + 1] = Math.max(0, Math.min(255, g + grain));
-            img.data[idx + 2] = Math.max(0, Math.min(255, b + grain));
-            img.data[idx + 3] = 255;
-          }
-        }
-        ctx.putImageData(img, 0, 0);
-        const t = new THREE.CanvasTexture(c);
-        t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.repeat.set(3, 6);
-        return t;
-      }, []);
+      // Real PBR rock textures (ambientCG Ground037 — Color + NormalGL + Roughness + AO)
+      const [rockColor, rockNormal, rockRough, rockAO] = useTexture([
+        '/textures/rock/Ground037_1K-PNG_Color.png',
+        '/textures/rock/Ground037_1K-PNG_NormalGL.png',
+        '/textures/rock/Ground037_1K-PNG_Roughness.png',
+        '/textures/rock/Ground037_1K-PNG_AmbientOcclusion.png',
+      ]);
+      useEffect(() => {
+        rockColor.colorSpace = THREE.SRGBColorSpace;
+        [rockColor, rockNormal, rockRough, rockAO].forEach((t) => {
+          t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          t.repeat.set(3, 6);
+        });
+      }, [rockColor, rockNormal, rockRough, rockAO]);
 
       // Mountain geometries with FBM vertex displacement — silueta rocosa en vez de cono perfecto
       const mountainGeometries = useMemo(() => {
@@ -1001,17 +932,30 @@
             <meshBasicMaterial color="#ff6f00" transparent opacity={0.18} depthWrite={false} />
           </mesh>
 
-          {/* Grass ring under the mountains — 300° arc with a 60° gap on the road axis (angle π) so the road stays visible */}
+          {/* Grass ring under the mountains — real PBR grass texture with normal+roughness+AO */}
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.1, 0]} receiveShadow>
             <ringGeometry args={[30, 100, 64, 1, Math.PI + Math.PI / 6, Math.PI * 2 - Math.PI / 3]} />
-            <meshStandardMaterial map={grassTexture} roughness={0.95} />
+            <meshStandardMaterial
+              map={grassColor}
+              normalMap={grassNormal}
+              roughnessMap={grassRough}
+              aoMap={grassAO}
+              roughness={1.0}
+            />
           </mesh>
 
-          {/* Mountain ring — vertex-displaced geometry per mountain, textured rocks */}
+          {/* Mountain ring — vertex-displaced geometry, real PBR rock texture */}
           {mountains.map((m) => (
             <mesh key={m.key} position={[Math.cos(m.a) * m.r, m.h / 2, Math.sin(m.a) * m.r]} castShadow>
               <primitive object={mountainGeometries[m.key]} attach="geometry" />
-              <meshStandardMaterial map={rockTexture} color={m.key % 2 ? '#6b4423' : '#8b6f47'} roughness={0.85} flatShading />
+              <meshStandardMaterial
+                map={rockColor}
+                normalMap={rockNormal}
+                roughnessMap={rockRough}
+                aoMap={rockAO}
+                roughness={1.0}
+                flatShading
+              />
             </mesh>
           ))}
 
@@ -1565,7 +1509,7 @@
         <>
           <ZoneLighting />
           <Suspense fallback={null}>
-            <Environment preset={zone === 'mountains' ? 'sunset' : 'night'} background={false} />
+            <Environment files="/textures/kloppenheim_06_4k.exr" background={false} />
           </Suspense>
 
           <GroundPlate />
