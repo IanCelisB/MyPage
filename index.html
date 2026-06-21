@@ -1869,9 +1869,9 @@
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10 }}
             transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-md"
+            className="absolute inset-0 flex items-center justify-center p-4 pointer-events-none"
           >
-            <div className="hud-panel rounded-2xl p-6 md:p-7 relative overflow-hidden max-h-[90vh] overflow-y-auto">
+            <div className="hud-panel rounded-2xl p-6 md:p-7 relative overflow-hidden w-full max-w-md max-h-[90vh] overflow-y-auto pointer-events-auto">
               <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#5fe8ff] to-transparent" />
               <div className="absolute -top-20 -right-20 w-40 h-40 rounded-full bg-[#5fe8ff] opacity-10 blur-3xl" />
               <div className="absolute -bottom-20 -left-20 w-40 h-40 rounded-full bg-[#a78bfa] opacity-10 blur-3xl" />
